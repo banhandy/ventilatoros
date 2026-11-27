@@ -545,43 +545,44 @@ class _MonitorPageState extends State<MonitorPage> {
 
     return AppBar(
       automaticallyImplyLeading: false,
-      title: Visibility(
-        visible: !(alarmTextBlink && _start),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Hero(
-              tag: 'logo',
-              child: Image.asset(
-                'images/logo.png',
-                height: 36.0,
-                fit: BoxFit.contain,
+      backgroundColor: _blinkAlarm(alarmTextBlink) && _start
+          ? kAccentColor
+          : kPrimaryColor,
+      title: alarmTextBlink && _start
+          ? GestureDetector(
+              onDoubleTap: () {
+                soundAlarm = !soundAlarm;
+              },
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  alarmText,
+                  style: const TextStyle(
+                    fontSize: 22.0,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(width: 10.0),
-            const Text('Ventilator'),
-          ],
-        ),
-      ),
-      flexibleSpace: Container(
-        color: _blinkAlarm(alarmTextBlink) && _start
-            ? kAccentColor
-            : kPrimaryColor,
-        child: Center(
-          child: GestureDetector(
-            onDoubleTap: () {
-              soundAlarm = !soundAlarm;
-            },
-            child: FittedBox(
+            )
+          : FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(
-                _start ? alarmText : '',
-                style: const TextStyle(fontSize: 26.0, fontWeight: FontWeight.bold),
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Hero(
+                    tag: 'logo',
+                    child: Image.asset(
+                      'images/logo.png',
+                      height: 36.0,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                  const SizedBox(width: 10.0),
+                  const Text('Ventilator'),
+                ],
               ),
             ),
-          ),
-        ),
-      ),
       actions: <Widget>[
         if (vent.isDemoMode) _buildDemoBadge(vent),
         Visibility(

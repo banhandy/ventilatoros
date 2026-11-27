@@ -232,6 +232,18 @@ class Ventilator {
         (useDemo ? DemoVentilatorTransport() : createUsbSerialTransport());
     _soundService = soundService ?? SoundService();
 
+    if (useDemo) {
+      _fio2Value = 40;
+      _currentFio2Value = 40;
+      _peepValue = 5;
+      _mveAlarmMin = 3;
+      _tempAlarmMin = 34;
+      _pPeakValue = 22;
+      _currentMVe = 6.8;
+      _currentVTi = 450;
+      _currentVTe = 445;
+    }
+
     dbHelper.configureMode(isDemo: _transport.isDemo);
     dbHelper.initgraphDb();
     checkOverData();

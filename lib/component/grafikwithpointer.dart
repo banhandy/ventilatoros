@@ -217,11 +217,14 @@ class Graphic extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout(minWidth: 0, maxWidth: size.width);
+      final double labelY =
+          (originConvertY(i * _segmentSpaceY, size.height) - 6)
+              .clamp(2.0, size.height - 16.0);
       text.paint(
         canvas,
         Offset(
-          originConvertX(-25.0),
-          originConvertY(i * _segmentSpaceY, size.height) - 6,
+          originConvertX(-28.0),
+          labelY,
         ),
       );
     }
