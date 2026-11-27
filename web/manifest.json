@@ -1,0 +1,35 @@
+{
+    "name": "Zenmed+ Ventilator",
+    "short_name": "Zenmed+",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#3A4256",
+    "theme_color": "#3A4256",
+    "description": "Zenmed+ medical ventilator monitoring and clinical demo simulator.",
+    "orientation": "landscape-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}
