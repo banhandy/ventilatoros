@@ -1,216 +1,115 @@
-import 'package:intl/intl.dart';
-
 class LogData {
   String log;
 
-  LogData({this.log});
+  LogData({required this.log});
 
-  LogData.fromMap(Map<String, dynamic> map) {
-    this.log = map['remark'];
-  }
+  LogData.fromMap(Map<String, dynamic> map)
+      : log = (map['remark'] as String?) ?? '';
 
   Map<String, dynamic> toMap() {
-    Map<String, dynamic> map = Map<String, dynamic>();
-    map['remark'] = log;
-    return map;
+    return <String, dynamic>{
+      'remark': log,
+    };
   }
 }
 
 class SecondsData {
   int seconds;
 
-  SecondsData({this.seconds});
+  SecondsData({required this.seconds});
 
-  SecondsData.fromMap(Map<String, dynamic> map) {
-    this.seconds = map['seconds'];
-  }
+  SecondsData.fromMap(Map<String, dynamic> map)
+      : seconds = (map['seconds'] as num?)?.toInt() ?? 0;
 
   Map<String, dynamic> toMap() {
-    Map<String, dynamic> map = Map<String, dynamic>();
-    map['seconds'] = seconds;
-    return map;
+    return <String, dynamic>{
+      'seconds': seconds,
+    };
   }
 }
 
 class InfoLog {
-  DateTime _datelog;
-  String _remark;
-  InfoLog(this._datelog, this._remark);
+  DateTime datelog;
+  String remark;
 
-  InfoLog.fromMap(Map<String, dynamic> map) {
-    this._datelog = DateTime.parse(map['datelog']);
-    this._remark = map['remark'];
-  }
-  DateTime get datelog => _datelog;
-  String get remark => _remark;
+  InfoLog(this.datelog, this.remark);
 
-  set datelog(DateTime value) {
-    _datelog = value;
-  }
-
-  set remark(String value) {
-    _remark = value;
-  }
+  InfoLog.fromMap(Map<String, dynamic> map)
+      : datelog = DateTime.tryParse(map['datelog']?.toString() ?? '') ??
+            DateTime.now(),
+        remark = (map['remark'] as String?) ?? '';
 
   Map<String, dynamic> toMap() {
-    Map<String, dynamic> map = Map<String, dynamic>();
-    map['datelog'] = datelog;
-    map['remark'] = remark;
-    return map;
+    return <String, dynamic>{
+      'datelog': datelog.toIso8601String(),
+      'remark': remark,
+    };
   }
 }
 
-//class InfoProcess {
-//  int _iDay;
-//  int _iHour;
-//  int _iMinute;
-//  int _iSecond;
-//  InfoProcess(this._iDay, this._iHour, this._iMinute, this._iSecond);
-//  InfoProcess.fromMap(Map<String, dynamic> map) {
-//    this._iDay = map['hari'];
-//    this._iHour = map['jam'];
-//    this._iMinute = map['menit'];
-//    this._iSecond = map['detik'];
-//  }
-//  int get hari => _iDay;
-//  int get jam => _iHour;
-//  int get menit => _iMinute;
-//  int get detik => _iSecond;
-//
-//  set hari(int value) {
-//    _iDay = value;
-//  }
-//
-//  set jam(int value) {
-//    _iHour = value;
-//  }
-//
-//  set menit(int value) {
-//    _iMinute = value;
-//  }
-//
-//  set detik(int value) {
-//    _iSecond = value;
-//  }
-//
-//  Map<String, dynamic> toMap() {
-//    Map<String, dynamic> map = Map<String, dynamic>();
-//    map['hari'] = hari;
-//    map['jam'] = jam;
-//    map['menit'] = menit;
-//    map['detik'] = detik;
-//    return map;
-//  }
-//}
-
 class InfoGrafik {
-  String _title;
-  double _paw;
-  double _vt;
-  double _flow;
-  String _guid;
-  DateTime _created_at;
+  String title;
+  double paw;
+  double vt;
+  double flow;
+  String guid;
+  // ignore: non_constant_identifier_names
+  DateTime created_at;
 
-  InfoGrafik(this._title, this._paw, this._vt, this._flow, this._guid,
-      this._created_at);
-  InfoGrafik.fromMap(Map<String, dynamic> map) {
-    this._title = map['title'];
-    var f = new NumberFormat("###.0#", "en_US");
-    this._paw = double.parse(f.format(map['paw']));
-    this._vt = double.parse(f.format(map['vt']));
-    this._flow = double.parse(f.format(map['flow']));
-    this._guid = map['guid'];
-    this._created_at = DateTime.parse(map['created_at']);
-  }
+  InfoGrafik(
+    this.title,
+    this.paw,
+    this.vt,
+    this.flow,
+    this.guid,
+    this.created_at,
+  );
 
-  String get title => _title;
-  double get paw => _paw;
-  double get vt => _vt;
-  double get flow => _flow;
-  String get guid => _guid;
-  DateTime get created_at => _created_at;
-
-  set title(String value) {
-    _title = value;
-  }
-
-  set paw(double value) {
-    _paw = value;
-  }
-
-  set vt(double value) {
-    _vt = value;
-  }
-
-  set flow(double value) {
-    _flow = value;
-  }
-
-  set guid(String value) {
-    _guid = value;
-  }
-
-  set created_at(DateTime value) {
-    _created_at = value;
-  }
+  InfoGrafik.fromMap(Map<String, dynamic> map)
+      : title = (map['title'] as String?) ?? '',
+        paw = (map['paw'] as num?)?.toDouble() ?? 0.0,
+        vt = (map['vt'] as num?)?.toDouble() ?? 0.0,
+        flow = (map['flow'] as num?)?.toDouble() ?? 0.0,
+        guid = (map['guid'] as String?) ?? '',
+        created_at =
+            DateTime.tryParse(map['created_at']?.toString() ?? '') ??
+                DateTime.now();
 
   Map<String, dynamic> toMap() {
-    Map<String, dynamic> map = Map<String, dynamic>();
-    map['title'] = title;
-    map['paw'] = paw;
-    map['vt'] = vt;
-    map['guid'] = guid;
-    map['flow'] = flow;
-    return map;
+    return <String, dynamic>{
+      'title': title,
+      'paw': paw,
+      'vt': vt,
+      'guid': guid,
+      'flow': flow,
+    };
   }
 }
 
 class InsGrafik {
-  double _paw;
-  double _vt;
-  double _flow;
-  String _guid;
+  double paw;
+  double vt;
+  double flow;
+  String guid;
 
-  InsGrafik(this._paw, this._vt, this._flow, this._guid);
-  InsGrafik.fromMap(Map<String, dynamic> map) {
-    var f = new NumberFormat("###.0#", "en_US");
-    this._paw = double.parse(f.format(map['paw']));
-    this._vt = double.parse(f.format(map['vt']));
-    this._flow = double.parse(f.format(map['flow']));
-    this._guid = map['guid'];
-  }
+  InsGrafik(this.paw, this.vt, this.flow, this.guid);
 
-  double get paw => _paw;
-  double get vt => _vt;
-  double get flow => _flow;
-  String get guid => _guid;
-
-  set paw(double value) {
-    _paw = value;
-  }
-
-  set vt(double value) {
-    _vt = value;
-  }
-
-  set flow(double value) {
-    _flow = value;
-  }
-
-  set guid(String value) {
-    _guid = value;
-  }
+  InsGrafik.fromMap(Map<String, dynamic> map)
+      : paw = (map['paw'] as num?)?.toDouble() ?? 0.0,
+        vt = (map['vt'] as num?)?.toDouble() ?? 0.0,
+        flow = (map['flow'] as num?)?.toDouble() ?? 0.0,
+        guid = (map['guid'] as String?) ?? '';
 
   Map<String, dynamic> toMap() {
-    Map<String, dynamic> map = Map<String, dynamic>();
-    map['paw'] = paw;
-    map['vt'] = vt;
-    map['flow'] = flow;
-    map['guid'] = guid;
-    return map;
+    return <String, dynamic>{
+      'paw': paw,
+      'vt': vt,
+      'flow': flow,
+      'guid': guid,
+    };
   }
 }
 
 class InfoDS {
-  static List<InfoGrafik> linfoDS;
+  static List<InfoGrafik> linfoDS = <InfoGrafik>[];
 }

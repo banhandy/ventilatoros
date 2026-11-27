@@ -1,286 +1,188 @@
-import 'package:sqflite/sqflite.dart';
-import 'package:sqflite/sqlite_api.dart';
 import 'dart:async';
-import 'dart:io';
-import 'package:path_provider/path_provider.dart';
-import 'info.dart';
-import '../constants.dart';
 
+import 'package:flutter/foundation.dart';
+
+import 'package:flutterappventilator/component/database_backend.dart';
+import 'package:flutterappventilator/component/database_backend_interface.dart';
+import 'package:flutterappventilator/component/info.dart';
+import 'package:flutterappventilator/constants.dart';
+import 'package:flutterappventilator/demo/demo_seed_data.dart';
+
+/// Platform-aware persistence helper.
+///
+/// Uses SQLite via [DatabaseBackend] on Android live sessions, and an in-memory
+/// store (pre-seeded from [DemoSeedData]) on Web and Demo Mode sessions.
 class DbHelper {
-  static DbHelper _dbHelper;
-  static Database _database;
+  static final DbHelper _instance = DbHelper._createObject();
+
+  factory DbHelper() => _instance;
+
   DbHelper._createObject();
-  factory DbHelper() {
-    if (_dbHelper == null) {
-      _dbHelper = DbHelper._createObject();
+
+  final DatabaseBackend _sqliteBackend = createSqliteBackend();
+
+  bool _useMemoryStore = kIsWeb;
+  bool _demoSeeded = false;
+  final List<InfoGrafik> _memoryGraphs = <InfoGrafik>[];
+  final List<InfoLog> _memoryLogs = <InfoLog>[];
+  int? _memoryDurationSeconds;
+
+  bool get isMemoryMode => kIsWeb || _useMemoryStore;
+
+  /// Configures whether [DbHelper] uses an isolated in-memory store (Demo/Web)
+  /// or on-device SQLite (Android hardware mode).
+  void configureMode({required bool isDemo, bool forceReseed = false}) {
+    _useMemoryStore = kIsWeb || isDemo;
+    if (isDemo && (!_demoSeeded || forceReseed)) {
+      _memoryGraphs
+        ..clear()
+        ..addAll(DemoSeedData.generateTrendSamples());
+      _memoryLogs
+        ..clear()
+        ..addAll(DemoSeedData.generateMachineLogs());
+      _memoryDurationSeconds = DemoSeedData.defaultMachineDurationSeconds;
+      _demoSeeded = true;
     }
-    return _dbHelper;
   }
 
-  Future<Database> initgraphDb() async {
-    Directory directory = await getApplicationDocumentsDirectory();
-    String path = directory.path + 'info.db';
-
-    var todoDatabase = openDatabase(path, version: 1, onCreate: _createGraphDb);
-
-    return todoDatabase;
+  Future<void> initgraphDb() async {
+    if (isMemoryMode) return;
+    await _sqliteBackend.init();
   }
 
-  void _createGraphDb(Database db, int version) async {
-    await db.execute('''
-      CREATE TABLE infograph (
-        title TEXT,
-        paw NUMERIC,
-        vt NUMERIC,
-        flow NUMERIC,
-        guid TEXT,
-        created_at TEXT DEFAULT (datetime('now','localtime'))
-      )
-    ''');
-
-    await db.execute('''
-      CREATE TABLE infographtemp (
-        title TEXT,
-        paw NUMERIC,
-        vt NUMERIC,
-        flow NUMERIC,
-        guid TEXT,
-        created_at TEXT DEFAULT (datetime('now','localtime'))
-      )
-    ''');
-
-    await db.execute('''
-      CREATE TABLE tbllog (
-        datelog TEXT DEFAULT (datetime('now','localtime')),
-        remark TEXT
-      )
-    ''');
-
-    await db.execute('''
-      CREATE TABLE tblDuration (
-        seconds INTEGER
-      )
-    ''');
-  }
-
-  Future<Database> get databaseGraph async {
-    if (_database == null) {
-      _database = await initgraphDb();
-    }
-    return _database;
-  }
-
-  /*-------------------------------------*/
   Future<int> insertLog(InfoLog object) async {
-    Database db = await this.databaseGraph;
-    int count = await db.insert('tbllog', object.toMap());
-    return count;
+    if (isMemoryMode) {
+      _memoryLogs.add(object);
+      return 1;
+    }
+    return _sqliteBackend.insertLog(object);
   }
 
   Future<List<InfoLog>> getViewLog() async {
-    var contactMapList = await selectLog();
-    int count = contactMapList.length;
-    List<InfoLog> infoList = List<InfoLog>();
-    for (int i = 0; i < count; i++) {
-      infoList.add(InfoLog.fromMap(contactMapList[i]));
-    }
-    return infoList;
+    final mapList = await selectLog();
+    return mapList.map(InfoLog.fromMap).toList();
   }
 
   Future<int> insertLogData(LogData object) async {
-    Database db = await this.databaseGraph;
-    int count = await db.insert('tbllog', object.toMap());
-    return count;
+    if (isMemoryMode) {
+      _memoryLogs.add(InfoLog(DateTime.now(), object.log));
+      return 1;
+    }
+    return _sqliteBackend.insertLogData(object);
   }
 
   Future<int> selectLogCount() async {
-    var dbClient = await this.databaseGraph;
-    return Sqflite.firstIntValue(
-        await dbClient.rawQuery('SELECT COUNT(*) FROM tbllog'));
+    if (isMemoryMode) {
+      return _memoryLogs.length;
+    }
+    return _sqliteBackend.selectLogCount();
   }
 
   Future<List<Map<String, dynamic>>> selectLog() async {
-    ///created_at asc, guid asc =>benziert
-    Database db = await this.databaseGraph;
-    var logList;
-    try {
-      logList = await db.query('tbllog',
-          orderBy: 'datelog desc limit ' +
-              LogPage.iStart.toString() +
-              ',' +
-              LogPage.iLength.toString());
-    } catch (ex) {
-      print("err: $ex");
+    if (isMemoryMode) {
+      final sorted = List<InfoLog>.from(_memoryLogs)
+        ..sort((a, b) => b.datelog.compareTo(a.datelog));
+      final start = LogPage.iStart.clamp(0, sorted.length);
+      final end = (start + LogPage.iLength).clamp(0, sorted.length);
+      return sorted.sublist(start, end).map((e) => e.toMap()).toList();
     }
-    return logList;
-  }
-
-//  Future<List<Map<String, dynamic>>> selectInfo() async {
-//    Database db = await this.databaseGraph;
-//    var mapTglList = await db.query('infotgl');
-//    return mapTglList;
-//  }
-//
-//  Future<int> insert(InfoProcess object) async {
-//    Database db = await this.databaseGraph;
-//    int count = await db.insert('infotgl', object.toMap());
-//    return count;
-//  }
-//
-//  Future<int> update(InfoProcess object) async {
-//    Database db = await this.databaseGraph;
-//    int count = await db.update(
-//      'infotgl',
-//      object.toMap(),
-//    );
-//    return count;
-//  }
-
-  Future<List<Map<String, dynamic>>> selectDuration() async {
-    Database db = await this.databaseGraph;
-    var mapTglList = await db.query('tblDuration');
-    return mapTglList;
+    return _sqliteBackend.selectLog(LogPage.iStart, LogPage.iLength);
   }
 
   Future<int> insertDuration(SecondsData object) async {
-    Database db = await this.databaseGraph;
-    int count = await db.insert('tblDuration', object.toMap());
-    return count;
+    if (isMemoryMode) {
+      _memoryDurationSeconds = object.seconds;
+      return 1;
+    }
+    return _sqliteBackend.insertDuration(object);
   }
 
   Future<int> updateDuration(SecondsData object) async {
-    Database db = await this.databaseGraph;
-    int count = await db.update(
-      'tblDuration',
-      object.toMap(),
-    );
-    return count;
+    if (isMemoryMode) {
+      _memoryDurationSeconds = object.seconds;
+      return 1;
+    }
+    return _sqliteBackend.updateDuration(object);
   }
 
-  Future<int> getDuration() async {
-    var dbClient = await this.databaseGraph;
-    return Sqflite.firstIntValue(
-        await dbClient.rawQuery('SELECT seconds FROM tblDuration'));
+  Future<int?> getDuration() async {
+    if (isMemoryMode) {
+      return _memoryDurationSeconds;
+    }
+    return _sqliteBackend.getDuration();
   }
-
-//  Future<int> getTgl() async {
-//    var dbClient = await this.databaseGraph;
-//    return Sqflite.firstIntValue(
-//        await dbClient.rawQuery('SELECT COUNT(*) FROM infotgl'));
-//  }
-
-//  Future<List<InfoProcess>> getViewList() async {
-//    var contactMapList = await selectInfo();
-//    int count = contactMapList.length;
-//    List<InfoProcess> infoList = List<InfoProcess>();
-//    for (int i = 0; i < count; i++) {
-//      infoList.add(InfoProcess.fromMap(contactMapList[i]));
-//    }
-//    return infoList;
-//  }
-
-  /*-----------------------------------------*/
-//  Future<List<Map<String, dynamic>>> selectGraph() async {
-//    ///created_at asc, guid asc =>benziert
-//    Database db = await this.databaseGraph;
-//    var mapTglList;
-//    try {
-//      mapTglList = await db.query('infographtemp',
-//          orderBy: 'created_at desc, guid desc limit 1296000');
-//    } catch (ex) {
-//      print("err: $ex");
-//    }
-//    return mapTglList;
-//  }
 
   Future<List<Map<String, dynamic>>> selectDBGraph() async {
-    ///created_at asc, guid asc =>benziert
-    Database db = await this.databaseGraph;
-    var mapTglList;
-    try {
-      mapTglList = await db.query('infograph',
-          where: 'created_at < \'' + InfoPage.startDate + '\'',
-          orderBy: 'created_at desc, guid desc limit ' +
-              InfoPage.iStartDB.toString() +
-              ',300');
-      print('suskes tahap 3 ' +
-          mapTglList.length.toString() +
-          ' ' +
-          InfoPage.startDate);
-    } catch (ex) {
-      print("err: $ex");
+    if (isMemoryMode) {
+      final cutoff = InfoPage.startDate.isNotEmpty
+          ? DateTime.tryParse(InfoPage.startDate)
+          : null;
+      final filtered = _memoryGraphs.where((g) {
+        if (cutoff == null) return true;
+        return g.created_at.isBefore(cutoff) ||
+            g.created_at.isAtSameMomentAs(cutoff);
+      }).toList()
+        ..sort((a, b) {
+          final cmp = b.created_at.compareTo(a.created_at);
+          return cmp != 0 ? cmp : b.guid.compareTo(a.guid);
+        });
+      final start = InfoPage.iStartDB.clamp(0, filtered.length);
+      final end = (start + 300).clamp(0, filtered.length);
+      return filtered.sublist(start, end).map((g) {
+        return <String, dynamic>{
+          'title': g.title,
+          'paw': g.paw,
+          'vt': g.vt,
+          'flow': g.flow,
+          'guid': g.guid,
+          'created_at': g.created_at.toIso8601String(),
+        };
+      }).toList();
     }
-    return mapTglList;
+    return _sqliteBackend.selectDBGraph(InfoPage.startDate, InfoPage.iStartDB);
   }
 
   Future<int> insertGraph(InsGrafik object) async {
-    Database db = await this.databaseGraph;
-    int count = await db.insert('infograph', object.toMap());
-
-    return count;
+    if (isMemoryMode) {
+      _memoryGraphs.add(
+        InfoGrafik(
+          'Session',
+          object.paw,
+          object.vt,
+          object.flow,
+          object.guid,
+          DateTime.now(),
+        ),
+      );
+      return 1;
+    }
+    return _sqliteBackend.insertGraph(object);
   }
 
-//  Future<int> insertTemp() async {
-//    Database db = await this.databaseGraph;
-//    int count = 0;
-//    await db.transaction((txn) async {
-//      count = await txn.rawInsert(
-//          'INSERT INTO infographtemp SELECT * FROM infograph  order by created_at desc, guid desc limit 1296000');
-//    });
-//    return count;
-//  }
-
   Future<int> getCount() async {
-    var dbClient = await this.databaseGraph;
-    return Sqflite.firstIntValue(
-        await dbClient.rawQuery('SELECT COUNT(*) FROM infograph'));
+    if (isMemoryMode) {
+      return _memoryGraphs.length;
+    }
+    return _sqliteBackend.getCount();
   }
 
   Future<int> deleteFilter(int diffRec) async {
-    Database db = await this.databaseGraph;
-    int count = await db.delete('infograph',
-        where:
-            'guid IN  (select guid from infograph order by created_at asc, guid asc limit $diffRec)');
-    return count;
+    if (isMemoryMode) {
+      if (diffRec <= 0 || _memoryGraphs.isEmpty) return 0;
+      final count = diffRec.clamp(0, _memoryGraphs.length);
+      _memoryGraphs.removeRange(0, count);
+      return count;
+    }
+    return _sqliteBackend.deleteFilter(diffRec);
   }
-
-//  Future<void> deleteTempGraph() async {
-//    Database db = await this.databaseGraph;
-//    await db.delete('infographtemp');
-//  }
 
   Future<List<InfoGrafik>> getDBGraph() async {
-    var mapList = await selectDBGraph();
-    int count = mapList.length;
-    print('log sukses tahap 2 ' + mapList.length.toString());
-    List<InfoGrafik> infoListGraph = List<InfoGrafik>();
-    for (int i = 0; i < count; i++) {
-      infoListGraph.add(InfoGrafik.fromMap(mapList[i]));
-    }
-    return infoListGraph;
+    final mapList = await selectDBGraph();
+    return mapList.map(InfoGrafik.fromMap).toList();
   }
 
-//  Future<List<InfoGrafik>> getViewGraph() async {
-//    deleteTempGraph();
-//    if (InfoIdle.bdelay) {
-//      Database db = await this.databaseGraph;
-//      await db.transaction((txn) async {
-//        await txn.rawInsert(
-//            'INSERT INTO infographtemp SELECT * FROM infograph  order by created_at desc, guid desc limit 1296000');
-//      });
-//    }
-//
-//    var mapList = await selectGraph();
-//    int count = mapList.length;
-//    List<InfoGrafik> infoListGraph = List<InfoGrafik>();
-//    for (int i = 0; i < count; i++) {
-//      infoListGraph.add(InfoGrafik.fromMap(mapList[i]));
-//    }
-//    return infoListGraph;
-//  }
-
-  Future closeDB() async {
-    var dbClient = await this.databaseGraph;
-    return dbClient.close();
+  Future<void> closeDB() async {
+    if (isMemoryMode) return;
+    await _sqliteBackend.close();
   }
 }
