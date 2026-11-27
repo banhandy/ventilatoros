@@ -1287,12 +1287,14 @@ class _MonitorPageState extends State<MonitorPage> {
       ),
       Expanded(
         child: ReusableCard(
+          key: const Key('start_pause_button'),
           colour: _start ? kSecondaryColor : kAccentColor,
           cardChild: Center(
             child: FaIcon(
               _start
                   ? FontAwesomeIcons.circlePause
                   : FontAwesomeIcons.circlePlay,
+              key: Key(_start ? 'pause_icon' : 'play_icon'),
               size: 36.0,
             ),
           ),

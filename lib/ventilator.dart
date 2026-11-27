@@ -1450,7 +1450,8 @@ class Ventilator {
     await dbHelper.insertGraph(insertGraph);
   }
 
-  List<double> generateDataSet() => List<double>.filled(kDataWidth, 0.0);
+  List<double> generateDataSet() =>
+      List<double>.filled(kDataWidth, 0.0, growable: true);
 
   void initDataSet() {
     for (int i = 0; i < kDataWidth; i++) {

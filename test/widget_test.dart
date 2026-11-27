@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutterappventilator/main.dart';
@@ -54,10 +53,8 @@ void main() {
       expect(find.text('Log'), findsOneWidget);
 
       // Start ventilation via the play button
-      final playFinder = find.byWidgetPredicate(
-        (w) => w is FaIcon && w.icon == FontAwesomeIcons.circlePlay,
-      );
-      await tester.tap(playFinder);
+      expect(find.byKey(const Key('play_icon')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('start_pause_button')));
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Start Ventilation'), findsOneWidget);
       await tester.tap(find.text('YES'));
@@ -67,10 +64,7 @@ void main() {
       for (int i = 0; i < 12; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      final pauseFinder = find.byWidgetPredicate(
-        (w) => w is FaIcon && w.icon == FontAwesomeIcons.circlePause,
-      );
-      expect(pauseFinder, findsOneWidget);
+      expect(find.byKey(const Key('pause_icon')), findsOneWidget);
 
       // Open Demo Scenario controls and select High Peak Pressure
       await tester.tap(find.text('DEMO MODE'));
