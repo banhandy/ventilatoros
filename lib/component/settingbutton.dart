@@ -3,45 +3,42 @@ import 'package:flutterappventilator/component/reusablecard.dart';
 
 class SettingButton extends StatelessWidget {
   final Color btnColor;
-  final Function onPress;
-  final Function onLongPress;
+  final VoidCallback? onPress;
+  final VoidCallback? onLongPress;
   final String title;
   final String unit;
   final int value;
   final bool unitFront;
   final double decimalValue;
   final bool isDecimal;
-  SettingButton(
-      {this.btnColor,
-      this.title,
-      this.value = 0,
-      this.unit,
-      this.onPress,
-      this.unitFront = false,
-      this.decimalValue = 0.0,
-      this.isDecimal = false,
-      this.onLongPress});
+
+  const SettingButton({
+    super.key,
+    required this.btnColor,
+    required this.title,
+    this.value = 0,
+    required this.unit,
+    this.onPress,
+    this.unitFront = false,
+    this.decimalValue = 0.0,
+    this.isDecimal = false,
+    this.onLongPress,
+  });
 
   Text checkUnitFront(bool unitFront, bool isDecimal) {
     if (unitFront) {
-      String text;
-      if (isDecimal) {
-        text = unit + ' ' + decimalValue.toString();
-      } else {
-        text = unit + ' ' + value.toString();
-      }
+      final String text =
+          isDecimal ? '$unit $decimalValue' : '$unit $value';
       return Text(
         text,
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 18.0),
+        style: const TextStyle(fontSize: 18.0),
       );
     }
     return Text(
-      (isDecimal)
-          ? decimalValue.toString() + ' ' + unit
-          : value.toString() + ' ' + unit,
+      isDecimal ? '$decimalValue $unit' : '$value $unit',
       textAlign: TextAlign.center,
-      style: TextStyle(fontSize: 18.0),
+      style: const TextStyle(fontSize: 18.0),
     );
   }
 
@@ -56,12 +53,18 @@ class SettingButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 18.0),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 18.0),
+                ),
               ),
-              checkUnitFront(unitFront, isDecimal),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: checkUnitFront(unitFront, isDecimal),
+              ),
             ],
           ),
           onPress: onPress,

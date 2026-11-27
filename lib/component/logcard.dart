@@ -1,122 +1,73 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:flutterappventilator/constants.dart';
 
 class LogCard extends StatelessWidget {
   final String log;
   final DateTime date;
 
-  final f = NumberFormat("#,###.0#", "en_US");
-
-  LogCard({this.date, this.log});
+  const LogCard({
+    super.key,
+    required this.date,
+    required this.log,
+  });
 
   String generateMonth(int month) {
-    String monthName = '';
-    switch (month) {
-      case (1):
-        {
-          monthName = 'JAN';
-        }
-        break;
-      case (2):
-        {
-          monthName = 'FEB';
-        }
-        break;
-      case (3):
-        {
-          monthName = 'MAR';
-        }
-        break;
-      case (4):
-        {
-          monthName = 'APR';
-        }
-        break;
-      case (5):
-        {
-          monthName = 'MAY';
-        }
-        break;
-      case (6):
-        {
-          monthName = 'JUN';
-        }
-        break;
-      case (7):
-        {
-          monthName = 'JUL';
-        }
-        break;
-      case (8):
-        {
-          monthName = 'AUG';
-        }
-        break;
-      case (9):
-        {
-          monthName = 'SEP';
-        }
-        break;
-      case (10):
-        {
-          monthName = 'OCT';
-        }
-        break;
-      case (11):
-        {
-          monthName = 'NOV';
-        }
-        break;
-      case (12):
-        {
-          monthName = 'DEC';
-        }
-        break;
-    }
-    return monthName;
+    const months = <String>[
+      '',
+      'JAN',
+      'FEB',
+      'MAR',
+      'APR',
+      'MAY',
+      'JUN',
+      'JUL',
+      'AUG',
+      'SEP',
+      'OCT',
+      'NOV',
+      'DEC',
+    ];
+    return (month >= 1 && month <= 12) ? months[month] : '';
   }
 
   @override
   Widget build(BuildContext context) {
+    final hh = date.hour.toString().padLeft(2, '0');
+    final mm = date.minute.toString().padLeft(2, '0');
+    final ss = date.second.toString().padLeft(2, '0');
+
     return Card(
       elevation: 1.0,
-      margin: EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
+      margin: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
       child: Container(
-        decoration: BoxDecoration(color: kPrimaryColor),
+        decoration: const BoxDecoration(color: kPrimaryColor),
         child: ListTile(
-          contentPadding: EdgeInsets.symmetric(horizontal: 10.0, vertical: 5.0),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 10.0, vertical: 5.0),
           leading: Container(
-            padding: EdgeInsets.only(right: 10.0),
+            padding: const EdgeInsets.only(right: 10.0),
             decoration: kBoxBorderOneSide,
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(
-                  date.day.toString() + ' ' + generateMonth(date.month),
-                  style: TextStyle(fontSize: 20.0),
+                  '${date.day} ${generateMonth(date.month)}',
+                  style: const TextStyle(fontSize: 18.0),
                 ),
                 Text(
                   date.year.toString(),
-                  style: TextStyle(fontSize: 20.0),
+                  style: const TextStyle(fontSize: 18.0),
                 ),
               ],
             ),
           ),
           title: Text(
-            this.log,
-            style: TextStyle(fontSize: 20.0),
+            log,
+            style: const TextStyle(fontSize: 18.0),
           ),
-          subtitle: Row(
-            children: <Widget>[
-              Text(
-                this.date.hour.toString() +
-                    ':' +
-                    this.date.minute.toString() +
-                    ':' +
-                    this.date.second.toString(),
-                style: TextStyle(fontSize: 20.0),
-              ),
-            ],
+          subtitle: Text(
+            '$hh:$mm:$ss',
+            style: const TextStyle(fontSize: 16.0),
           ),
         ),
       ),

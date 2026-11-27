@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 class ValuePickerDialog extends StatefulWidget {
-  /// initial selection for the slider
   final double initialValue;
   final String title;
   final double minValue;
@@ -13,251 +12,159 @@ class ValuePickerDialog extends StatefulWidget {
   final bool isDecimal;
   final double division;
 
-  const ValuePickerDialog(
-      {Key key,
-      this.initialValue,
-      this.title,
-      this.minValue,
-      this.maxValue,
-      this.unit,
-      this.bgColor,
-      this.btnColor,
-      this.unitFront = false,
-      this.isDecimal = false,
-      this.division = 1})
-      : super(key: key);
+  const ValuePickerDialog({
+    super.key,
+    required this.initialValue,
+    required this.title,
+    required this.minValue,
+    required this.maxValue,
+    required this.unit,
+    required this.bgColor,
+    required this.btnColor,
+    this.unitFront = false,
+    this.isDecimal = false,
+    this.division = 1,
+  });
 
   @override
-  _ValuePickerDialogState createState() => _ValuePickerDialogState();
+  State<ValuePickerDialog> createState() => _ValuePickerDialogState();
 }
 
 class _ValuePickerDialogState extends State<ValuePickerDialog> {
-  /// current selection of the slider
-  double _selectedValue;
-  String _title;
-  double _minValue;
-  double _maxValue;
-  String _unit;
-  Color _bgColor;
-  Color _btnColor;
-  bool _unitFront;
-  bool _isDecimal;
-  double _division;
+  late double _selectedValue;
 
   @override
   void initState() {
     super.initState();
-    _selectedValue = widget.initialValue;
-    _title = widget.title;
-    _minValue = widget.minValue;
-    _maxValue = widget.maxValue;
-    _unit = widget.unit;
-    _bgColor = widget.bgColor;
-    _btnColor = widget.btnColor;
-    _unitFront = widget.unitFront;
-    _isDecimal = widget.isDecimal;
-    _division = widget.division;
+    _selectedValue =
+        widget.initialValue.clamp(widget.minValue, widget.maxValue).toDouble();
   }
 
-  Text checkUnitPosition(bool unitFront, bool isDecimal) {
-    if (unitFront) {
-      String text;
-      if (isDecimal) {
-        text = _unit + ' ' + _selectedValue.toStringAsFixed(1);
-      } else {
-        text = _unit + ' ' + _selectedValue.toInt().toString();
-      }
-      return Text(
-        text,
-        style: TextStyle(fontSize: 30.0),
-        textAlign: TextAlign.center,
-      );
-    }
+  Text _buildValueDisplay() {
+    final String valueStr = widget.isDecimal
+        ? _selectedValue.toStringAsFixed(1)
+        : _selectedValue.toInt().toString();
+    final String text =
+        widget.unitFront ? '${widget.unit} $valueStr' : '$valueStr ${widget.unit}';
     return Text(
-      isDecimal
-          ? _selectedValue.toStringAsFixed(1) + ' ' + _unit
-          : _selectedValue.toInt().toString() + ' ' + _unit,
-      style: TextStyle(fontSize: 30.0),
+      text,
+      style: const TextStyle(fontSize: 30.0),
       textAlign: TextAlign.center,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final double step = widget.division != 1
+        ? widget.division
+        : (widget.isDecimal ? 0.1 : 1.0);
+    final int divisions =
+        ((widget.maxValue - widget.minValue) / widget.division)
+            .round()
+            .clamp(1, 1000);
+
     return AlertDialog(
       title: Text(
-        _title,
-        style: TextStyle(fontSize: 30.0),
+        widget.title,
+        style: const TextStyle(fontSize: 28.0),
         textAlign: TextAlign.center,
       ),
-      backgroundColor: _bgColor,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(10.0))),
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          checkUnitPosition(_unitFront, _isDecimal),
-          SizedBox(
-            height: 10.0,
-          ),
-          Row(
-            children: <Widget>[
-              SizedBox(
-                width: 20.0,
-              ),
-              GestureDetector(
-                onTap: () {
-                  setState(() {
-                    if (_isDecimal) {
-                      if (_division != 1) {
-                        if (_selectedValue - _division >= _minValue)
-                          _selectedValue -= _division;
-                        else
-                          _selectedValue = _minValue;
-                      } else {
-                        if (_selectedValue - 0.1 >= _minValue)
-                          _selectedValue -= 0.1;
-                        else
-                          _selectedValue = _minValue;
-                      }
-                      //if (_selectedValue - 0.1 >= _minValue)
-                      // _division != 1
-                      //     ? _selectedValue -= _division
-                      //     : _selectedValue -= 0.1;
-                      //else
-                      //  _selectedValue = _minValue;
-                    } else {
-                      if (_division != 1) {
-                        if (_selectedValue - _division >= _minValue)
-                          _selectedValue -= _division;
-                        else
-                          _selectedValue = _minValue;
-                      } else {
-                        if (_selectedValue - 1 >= _minValue)
-                          _selectedValue -= 1;
-                        else
-                          _selectedValue = _minValue;
-                      }
-                      //if (_selectedValue - 1 >= _minValue)
-                      //  _division != 1
-                      //      ? _selectedValue -= _division
-                      //      : _selectedValue -= 1;
-                      //else
-                      //  _selectedValue = _minValue;
-                    }
-                  });
-                },
-                child: Text(
-                  _minValue.toInt().toString(),
-                  style: TextStyle(fontSize: 30.0),
-                ),
-              ),
-              SizedBox(
-                width: 20.0,
-              ),
-              SliderTheme(
-                data: SliderThemeData(
-                  thumbShape: RoundSliderThumbShape(enabledThumbRadius: 15.0),
-                  thumbColor: Color(0xFFEB1555),
-                  activeTrackColor: Colors.white,
-                  overlayColor: Color(0x29EB1555),
-                  inactiveTrackColor: Color(0xFF8D8E98),
-                ),
-                child: Container(
-                  width: 400.0,
-                  child: Slider(
-                    divisions: ((_maxValue - _minValue) ~/ _division),
-                    value: _selectedValue,
-                    min: _minValue,
-                    max: _maxValue,
-                    onChanged: (value) {
-                      setState(() {
-                        _selectedValue = value;
-                      });
-                    },
+      backgroundColor: widget.bgColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(10.0)),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _buildValueDisplay(),
+            const SizedBox(height: 10.0),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const SizedBox(width: 10.0),
+                GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _selectedValue = (_selectedValue - step)
+                          .clamp(widget.minValue, widget.maxValue)
+                          .toDouble();
+                    });
+                  },
+                  child: Text(
+                    widget.minValue.toInt().toString(),
+                    style: const TextStyle(fontSize: 26.0),
                   ),
                 ),
-              ),
-              SizedBox(
-                width: 20.0,
-              ),
-              GestureDetector(
-                onTap: () {
-                  setState(() {
-                    if (_isDecimal) {
-                      if (_division != 1) {
-                        if (_selectedValue + _division <= _maxValue)
-                          _selectedValue += _division;
-                        else
-                          _selectedValue = _maxValue;
-                      } else {
-                        if (_selectedValue + 0.1 <= _maxValue)
-                          _selectedValue += 0.1;
-                        else
-                          _selectedValue = _maxValue;
-                      }
-
-                      /*if (_selectedValue + 0.1 <= _maxValue)
-                        _division != 1
-                            ? _selectedValue += _division
-                            : _selectedValue += 0.1;
-                      else
-                        _selectedValue = _maxValue;*/
-                    } else {
-                      if (_division != 1) {
-                        if (_selectedValue + _division <= _maxValue)
-                          _selectedValue += _division;
-                        else
-                          _selectedValue = _maxValue;
-                      } else {
-                        if (_selectedValue + 1 <= _maxValue)
-                          _selectedValue += 1;
-                        else
-                          _selectedValue = _maxValue;
-                      }
-                      /*if (_selectedValue + 1 <= _maxValue)
-                        _division != 1
-                            ? _selectedValue += _division
-                            : _selectedValue += 1;
-                      else
-                        _selectedValue = _maxValue;*/
-                    }
-                  });
-                },
-                child: Text(
-                  _maxValue.toInt().toString(),
-                  style: TextStyle(fontSize: 30.0),
+                const SizedBox(width: 10.0),
+                Flexible(
+                  child: SliderTheme(
+                    data: const SliderThemeData(
+                      thumbShape: RoundSliderThumbShape(enabledThumbRadius: 15.0),
+                      thumbColor: Color(0xFFEB1555),
+                      activeTrackColor: Colors.white,
+                      overlayColor: Color(0x29EB1555),
+                      inactiveTrackColor: Color(0xFF8D8E98),
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: 220.0,
+                        maxWidth: 400.0,
+                      ),
+                      child: Slider(
+                        divisions: divisions,
+                        value: _selectedValue
+                            .clamp(widget.minValue, widget.maxValue)
+                            .toDouble(),
+                        min: widget.minValue,
+                        max: widget.maxValue,
+                        onChanged: (value) {
+                          setState(() {
+                            _selectedValue = value;
+                          });
+                        },
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              SizedBox(
-                width: 20.0,
-              ),
-            ],
-          ),
-          SizedBox(
-            height: 20.0,
-          ),
-          MaterialButton(
-            height: 50.0,
-            elevation: 2.0,
-            color: _btnColor,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.all(Radius.circular(10.0))),
-            onPressed: () {
-              // Use the second argument of Navigator.pop(...) to pass
-              // back a result to the page that opened the dialog
-              Navigator.pop(context, _selectedValue);
-            },
-            child: Text(
-              'DONE',
-              style: TextStyle(fontSize: 20.0),
+                const SizedBox(width: 10.0),
+                GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _selectedValue = (_selectedValue + step)
+                          .clamp(widget.minValue, widget.maxValue)
+                          .toDouble();
+                    });
+                  },
+                  child: Text(
+                    widget.maxValue.toInt().toString(),
+                    style: const TextStyle(fontSize: 26.0),
+                  ),
+                ),
+                const SizedBox(width: 10.0),
+              ],
             ),
-          )
-        ],
+            const SizedBox(height: 20.0),
+            MaterialButton(
+              height: 50.0,
+              elevation: 2.0,
+              color: widget.btnColor,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.all(Radius.circular(10.0)),
+              ),
+              onPressed: () {
+                Navigator.pop(context, _selectedValue);
+              },
+              child: const Text(
+                'DONE',
+                style: TextStyle(fontSize: 20.0),
+              ),
+            ),
+          ],
+        ),
       ),
-      actions: <Widget>[],
     );
   }
 }

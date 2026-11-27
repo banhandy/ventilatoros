@@ -1,15 +1,18 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import 'package:flutterappventilator/constants.dart';
 import 'package:flutterappventilator/screen/monitor.dart';
+import 'package:flutterappventilator/screen/patientdetails.dart';
 import 'package:flutterappventilator/screen/ventselection.dart';
-import 'screen/patientdetails.dart';
-import 'constants.dart';
 
 void main() {
-  runApp(MyApp());
+  runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
-  // This widget is the root of your application.
+  const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -18,13 +21,26 @@ class MyApp extends StatelessWidget {
       theme: ThemeData.dark().copyWith(
         primaryColor: kPrimaryColor,
         scaffoldBackgroundColor: kPrimaryColor,
-        accentColor: kAccentColor,
+        colorScheme: const ColorScheme.dark(
+          primary: kPrimaryColor,
+          secondary: kAccentColor,
+          surface: kSecondaryColor,
+        ),
       ),
       initialRoute: PatientDetailsPage.id,
-      routes: {
-        PatientDetailsPage.id: (context) => PatientDetailsPage(),
-        VentSelectionPage.id: (context) => VentSelectionPage(),
-        MonitorPage.id: (context) => MonitorPage(),
+      routes: <String, WidgetBuilder>{
+        PatientDetailsPage.id: (context) => const PatientDetailsPage(),
+        VentSelectionPage.id: (context) => const VentSelectionPage(),
+      },
+      onGenerateRoute: (settings) {
+        if (settings.name == MonitorPage.id) {
+          final bool isDemoArg = settings.arguments == true || kIsWeb;
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => MonitorPage(isDemo: isDemoArg),
+          );
+        }
+        return null;
       },
     );
   }

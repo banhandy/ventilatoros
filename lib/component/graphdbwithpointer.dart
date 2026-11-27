@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 class GraphDBWithPointer extends StatefulWidget {
@@ -6,23 +5,25 @@ class GraphDBWithPointer extends StatefulWidget {
   final double maxY;
   final double minY;
   final int totalSegmentY;
-  final List dataSet;
+  final List<double> dataSet;
   final Color backgroundColor;
   final Color lineColor;
   final Color segmentYColor;
 
-  GraphDBWithPointer(
-      {@required this.index,
-      this.minY = 1.0,
-      this.maxY = 0.0,
-      @required this.dataSet,
-      this.totalSegmentY = 5,
-      this.backgroundColor = Colors.black,
-      this.segmentYColor = Colors.white,
-      this.lineColor = Colors.redAccent});
+  const GraphDBWithPointer({
+    super.key,
+    required this.index,
+    this.minY = 1.0,
+    this.maxY = 0.0,
+    required this.dataSet,
+    this.totalSegmentY = 5,
+    this.backgroundColor = Colors.black,
+    this.segmentYColor = Colors.white,
+    this.lineColor = Colors.redAccent,
+  });
 
   @override
-  _GraphDBWithPointerState createState() => _GraphDBWithPointerState();
+  State<GraphDBWithPointer> createState() => _GraphDBWithPointerState();
 }
 
 class _GraphDBWithPointerState extends State<GraphDBWithPointer> {
@@ -32,18 +33,17 @@ class _GraphDBWithPointerState extends State<GraphDBWithPointer> {
       width: double.infinity,
       height: double.infinity,
       color: widget.backgroundColor,
-      child: GestureDetector(
-        child: ClipRect(
-          child: CustomPaint(
-            painter: Graphic(
-                index: widget.index,
-                maxData: widget.maxY * 1.2,
-                minData: widget.minY * 1.2,
-                countLine: widget.totalSegmentY,
-                dataSet: widget.dataSet,
-                bgColor: widget.backgroundColor,
-                lineColor: widget.lineColor,
-                helperLineColor: widget.segmentYColor),
+      child: ClipRect(
+        child: CustomPaint(
+          painter: Graphic(
+            index: widget.index,
+            maxData: widget.maxY * 1.2,
+            minData: widget.minY * 1.2,
+            countLine: widget.totalSegmentY,
+            dataSet: widget.dataSet,
+            bgColor: widget.backgroundColor,
+            lineColor: widget.lineColor,
+            helperLineColor: widget.segmentYColor,
           ),
         ),
       ),
@@ -55,92 +55,92 @@ class Graphic extends CustomPainter {
   final double minData;
   final double maxData;
   final int countLine;
-  final List dataSet;
+  final List<double> dataSet;
   final int index;
   final Color bgColor;
   final Color helperLineColor;
   final Color lineColor;
 
-  Graphic(
-      {this.index,
-      this.minData,
-      this.maxData,
-      this.dataSet,
-      this.countLine,
-      this.bgColor,
-      this.helperLineColor,
-      this.lineColor});
+  Graphic({
+    required this.index,
+    required this.minData,
+    required this.maxData,
+    required this.dataSet,
+    required this.countLine,
+    required this.bgColor,
+    required this.helperLineColor,
+    required this.lineColor,
+  });
 
-  double _maxDataY;
-  double _maxRangeY;
-  int _numberLine;
-  double _drawRatioY;
-  double _maxRangeX;
-  double _numberSeperationX;
-  double _segmentSpaceX;
-  double _segmentSpaceY;
+  double _maxDataY = 1.0;
+  double _maxRangeY = 1.0;
+  int _numberLine = 1;
+  double _drawRatioY = 1.0;
+  double _maxRangeX = 1.0;
+  double _numberSeperationX = 1.0;
+  double _segmentSpaceX = 1.0;
+  double _segmentSpaceY = 1.0;
 
-  ///variable for dynamic area
   double newMax = 0;
   double newMin = 0;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (dataSet.isEmpty || size.width <= 30 || size.height <= 30) return;
+
+    newMax = maxData;
+    newMin = minData;
     for (int i = 0; i < dataSet.length; i++) {
       if (newMax < dataSet[i]) newMax = dataSet[i];
       if (newMin > dataSet[i]) newMin = dataSet[i];
     }
-    if (newMax < maxData) newMax = maxData;
-    if (newMin > minData) newMin = minData;
-    //_maxDataY = maxData - minData;
-    ///dynamic area
+
     _maxDataY = newMax - newMin;
+    if (_maxDataY <= 0) _maxDataY = 1.0;
     _maxRangeY = size.height - 30;
-    _numberLine = countLine;
+    _numberLine = countLine > 0 ? countLine : 1;
     _drawRatioY = _maxDataY / _maxRangeY;
+    if (_drawRatioY == 0) _drawRatioY = 1.0;
     _maxRangeX = size.width - 30;
     _numberSeperationX = dataSet.length.toDouble();
     _segmentSpaceX = _maxRangeX / _numberSeperationX;
     _segmentSpaceY = _maxRangeY / _numberLine;
 
     drawArea(canvas, size);
-
     drawPosition2(canvas, size);
     drawData(canvas, size);
     drawBubbleText(canvas, size);
-    //drawPosition(canvas, size);
   }
 
-  double originConvertX(double x) {
-    return x + 30;
-  }
+  double originConvertX(double x) => x + 30;
 
-  double originConvertY(double y, double height) {
-    return -1 * y + (height - 30);
-  }
+  double originConvertY(double y, double height) => -1 * y + (height - 30);
 
   void drawBubbleText(Canvas canvas, Size size) {
+    final safeIdx = index.clamp(0, dataSet.length - 1);
     final paintShadow = Paint()
       ..style = PaintingStyle.fill
       ..color = Colors.black12;
 
-    int factor = 0;
+    int factor = 1;
     if (dataSet.length == 150) factor = 1;
     if (dataSet.length == 300) factor = 2;
     if (dataSet.length == 600) factor = 4;
 
-    Path path = Path();
-    Offset center = Offset(
+    final Offset center = Offset(
       originConvertX(
-          (index > 60 * factor ? index - (10 * factor) : index + (9 * factor)) *
-              _segmentSpaceX),
-      originConvertY((dataSet[index] - newMin) / _drawRatioY, size.height),
+        (safeIdx > 60 * factor
+                ? safeIdx - (10 * factor)
+                : safeIdx + (9 * factor)) *
+            _segmentSpaceX,
+      ),
+      originConvertY((dataSet[safeIdx] - newMin) / _drawRatioY, size.height),
     );
-    path.moveTo(center.dx - 100 / 2 + 2, center.dy - 2 + 40 / 1.8);
-    path.lineTo(center.dx + 100 / 2 + 2, center.dy - 2 + 40 / 1.8);
-    path.lineTo(center.dx + 100 / 2 + 2, center.dy - 2 - 40 / 3);
-    //path.close();
-    // canvas.drawShadow(path, Colors.black, 20.0, false);
+
+    final Path path = Path()
+      ..moveTo(center.dx - 100 / 2 + 2, center.dy - 2 + 40 / 1.8)
+      ..lineTo(center.dx + 100 / 2 + 2, center.dy - 2 + 40 / 1.8)
+      ..lineTo(center.dx + 100 / 2 + 2, center.dy - 2 - 40 / 3);
     canvas.drawPath(path, paintShadow);
 
     final paintBubble = Paint()
@@ -148,41 +148,38 @@ class Graphic extends CustomPainter {
       ..color = Colors.redAccent;
 
     canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            _fromCenter(center: center, width: 100.0, height: 40.0),
-            Radius.circular(5.0)),
-        paintBubble);
+      RRect.fromRectAndRadius(
+        _fromCenter(center: center, width: 100.0, height: 40.0),
+        const Radius.circular(5.0),
+      ),
+      paintBubble,
+    );
 
-    if (index <= dataSet.length - 1) {
-      TextPainter text = TextPainter(
-        textAlign: TextAlign.center,
-        text: TextSpan(
-            text: (dataSet[index]).toStringAsFixed(0),
-            style: TextStyle(color: Colors.white, fontSize: 20.0)),
-        textDirection: TextDirection.ltr,
-      );
-      text.layout();
+    final TextPainter text = TextPainter(
+      textAlign: TextAlign.center,
+      text: TextSpan(
+        text: dataSet[safeIdx].toStringAsFixed(0),
+        style: const TextStyle(color: Colors.white, fontSize: 20.0),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
 
-      text.paint(
-        canvas,
-        Offset(
-          center.dx - text.width / 2,
-          center.dy - 2 - 40 / 3.5,
-        ),
-      );
-    }
+    text.paint(
+      canvas,
+      Offset(center.dx - text.width / 2, center.dy - 2 - 40 / 3.5),
+    );
   }
 
   void drawPosition2(Canvas canvas, Size size) {
+    final safeIdx = index.clamp(0, dataSet.length - 1);
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0 * _segmentSpaceX
       ..color = Colors.red;
-    Path trace = Path();
-    trace.moveTo(originConvertX((index) * _segmentSpaceX), 0);
 
-    double plotPoint = size.height - 30;
-    trace.lineTo(originConvertX((index) * _segmentSpaceX), plotPoint);
+    final Path trace = Path()
+      ..moveTo(originConvertX(safeIdx * _segmentSpaceX), 0)
+      ..lineTo(originConvertX(safeIdx * _segmentSpaceX), size.height - 30);
     canvas.drawPath(trace, paint);
 
     final paintCircle = Paint()
@@ -190,15 +187,20 @@ class Graphic extends CustomPainter {
       ..color = lineColor;
 
     canvas.drawCircle(
-        Offset(
-            originConvertX((index) * _segmentSpaceX),
-            originConvertY(
-                (dataSet[index] - newMin) / _drawRatioY, size.height)),
-        5.0,
-        paintCircle);
+      Offset(
+        originConvertX(safeIdx * _segmentSpaceX),
+        originConvertY((dataSet[safeIdx] - newMin) / _drawRatioY, size.height),
+      ),
+      5.0,
+      paintCircle,
+    );
   }
 
-  Rect _fromCenter({Offset center, double width, double height}) =>
+  Rect _fromCenter({
+    required Offset center,
+    required double width,
+    required double height,
+  }) =>
       Rect.fromLTRB(
         center.dx - width / 2,
         center.dy - height / 2,
@@ -206,41 +208,21 @@ class Graphic extends CustomPainter {
         center.dy + height / 2,
       );
 
-  void drawPosition(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.fill
-      ..color = bgColor;
-    if (index < 2)
-      canvas.drawRect(
-          Rect.fromLTRB(originConvertX((index) * _segmentSpaceX), 0,
-              originConvertX((index) * _segmentSpaceX), size.height - 30),
-          paint);
-    else
-      canvas.drawRect(
-          Rect.fromLTRB(originConvertX((index - 2) * _segmentSpaceX), 0,
-              originConvertX((index) * _segmentSpaceX), size.height - 30),
-          paint);
-  }
-
   void drawData(Canvas canvas, Size size) {
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0
+      ..strokeWidth = 1.5
       ..color = lineColor;
 
-    Path trace = Path();
-    //trace.moveTo(originConvertX((0) * _segmentSpaceX),
-    //    originConvertY((dataSet[0] - minData) / _drawRatioY, size.height));
-    trace.moveTo(originConvertX((0) * _segmentSpaceX),
-        originConvertY((dataSet[0] - newMin) / _drawRatioY, size.height));
+    final Path trace = Path()
+      ..moveTo(
+        originConvertX(0),
+        originConvertY((dataSet[0] - newMin) / _drawRatioY, size.height),
+      );
 
     for (int p = 1; p < dataSet.length; p++) {
-//      double plotPoint =
-//          originConvertY((dataSet[p] - minData) / _drawRatioY, size.height);
-
-      double plotPoint =
+      final double plotPoint =
           originConvertY((dataSet[p] - newMin) / _drawRatioY, size.height);
-
       trace.lineTo(originConvertX(p.toDouble() * _segmentSpaceX), plotPoint);
     }
 
@@ -256,60 +238,68 @@ class Graphic extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
       ..color = Colors.white38;
-    canvas.drawLine(Offset(30, 0), Offset(30, size.height - 30), paint);
-    canvas.drawLine(Offset(30, size.height - 30),
-        Offset(size.width, size.height - 30), paint);
-    //todo buat variable untuk 10, dan 200ms
+
+    canvas.drawLine(
+      const Offset(30, 0),
+      Offset(30, size.height - 30),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(30, size.height - 30),
+      Offset(size.width, size.height - 30),
+      paint,
+    );
+
     for (int i = 1; i < dataSet.length; i++) {
       if (i % 30 == 0) {
         canvas.drawLine(
-            Offset(originConvertX(i * _segmentSpaceX),
-                originConvertY(0.0, size.height)),
-            Offset(originConvertX(i * _segmentSpaceX),
-                originConvertY(0.0, size.height)),
-            paintAccent);
-        TextPainter text = TextPainter(
+          Offset(originConvertX(i * _segmentSpaceX), originConvertY(0.0, size.height)),
+          Offset(originConvertX(i * _segmentSpaceX), originConvertY(0.0, size.height)),
+          paintAccent,
+        );
+        final TextPainter text = TextPainter(
           text: TextSpan(
-            text: ((i * 100 / 1000)).toStringAsFixed(0),
+            text: (i * 100 / 1000).toStringAsFixed(0),
+            style: const TextStyle(color: Colors.white70, fontSize: 11.0),
           ),
           textDirection: TextDirection.ltr,
-        );
-        text.layout(minWidth: 0, maxWidth: size.width);
+        )..layout(minWidth: 0, maxWidth: size.width);
         text.paint(
           canvas,
-          Offset(
-            originConvertX(i * _segmentSpaceX),
-            originConvertY(0, size.height),
-          ),
+          Offset(originConvertX(i * _segmentSpaceX), originConvertY(0, size.height)),
         );
       }
     }
 
-    for (int i = 0; i <= countLine; i++) {
+    for (int i = 0; i <= _numberLine; i++) {
       canvas.drawLine(
-          Offset(originConvertX(-5.0),
-              originConvertY(i * _segmentSpaceY, size.height)),
-          Offset(0.0, originConvertY(i * _segmentSpaceY, size.height)),
-          paintAccent);
-
+        Offset(
+          originConvertX(-5.0),
+          originConvertY(i * _segmentSpaceY, size.height),
+        ),
+        Offset(0.0, originConvertY(i * _segmentSpaceY, size.height)),
+        paintAccent,
+      );
       canvas.drawLine(
-          Offset(originConvertX(0.0),
-              originConvertY(i * _segmentSpaceY, size.height)),
-          Offset(size.width, originConvertY(i * _segmentSpaceY, size.height)),
-          paintAccent);
-      TextPainter text = TextPainter(
+        Offset(
+          originConvertX(0.0),
+          originConvertY(i * _segmentSpaceY, size.height),
+        ),
+        Offset(size.width, originConvertY(i * _segmentSpaceY, size.height)),
+        paintAccent,
+      );
+      final TextPainter text = TextPainter(
         text: TextSpan(
-          text:
-              ((_drawRatioY * i * _segmentSpaceY) + newMin).toStringAsFixed(1),
+          text: ((_drawRatioY * i * _segmentSpaceY) + newMin).toStringAsFixed(1),
+          style: const TextStyle(color: Colors.white70, fontSize: 11.0),
         ),
         textDirection: TextDirection.ltr,
-      );
-      text.layout(minWidth: 0, maxWidth: size.width);
+      )..layout(minWidth: 0, maxWidth: size.width);
       text.paint(
         canvas,
         Offset(
-          originConvertX(-15.0),
-          originConvertY(i * _segmentSpaceY, size.height),
+          originConvertX(-25.0),
+          originConvertY(i * _segmentSpaceY, size.height) - 6,
         ),
       );
     }
@@ -317,6 +307,6 @@ class Graphic extends CustomPainter {
 
   @override
   bool shouldRepaint(Graphic oldDelegate) {
-    return oldDelegate.index != index;
+    return oldDelegate.index != index || oldDelegate.dataSet != dataSet;
   }
 }

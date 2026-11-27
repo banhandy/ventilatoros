@@ -7,23 +7,26 @@ class InfoBox extends StatelessWidget {
   final Color bgColor;
   final bool isInteger;
   final bool frontUnit;
-  final Function onPress;
+  final VoidCallback? onPress;
 
-  final double _upperTextSize = 30.0;
-  final double _lowerTextSize = 20.0;
+  final double _upperTextSize = 26.0;
+  final double _lowerTextSize = 18.0;
 
-  InfoBox({
-    this.value,
-    this.upperText,
-    this.lowerText,
-    this.bgColor,
-    this.isInteger,
+  const InfoBox({
+    super.key,
+    required this.value,
+    required this.upperText,
+    required this.lowerText,
+    required this.bgColor,
+    required this.isInteger,
     this.frontUnit = false,
     this.onPress,
   });
 
   @override
   Widget build(BuildContext context) {
+    final String formatted =
+        isInteger ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.all(2.0),
@@ -32,44 +35,45 @@ class InfoBox extends StatelessWidget {
           color: bgColor,
           borderRadius: BorderRadius.circular(5.0),
           child: InkWell(
+            borderRadius: BorderRadius.circular(5.0),
             onTap: onPress,
-            child: Container(
-                child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                  Text(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
                     upperText,
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: _upperTextSize),
                   ),
-                  SizedBox(
-                    height: 10.0,
-                  ),
-                  Row(
+                ),
+                const SizedBox(height: 6.0),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: frontUnit
-                        ? [
+                        ? <Widget>[
                             Text(
                               lowerText,
                               textAlign: TextAlign.center,
                               style: TextStyle(fontSize: _lowerTextSize),
                             ),
+                            const SizedBox(width: 8.0),
                             Text(
-                              isInteger
-                                  ? value.toStringAsFixed(0)
-                                  : value.toStringAsFixed(1),
-                              style: TextStyle(fontSize: 40.0),
+                              formatted,
+                              style: const TextStyle(fontSize: 36.0),
                             ),
                           ]
-                        : [
+                        : <Widget>[
                             Text(
-                              isInteger
-                                  ? value.toStringAsFixed(0)
-                                  : value.toStringAsFixed(1),
-                              style: TextStyle(fontSize: 40.0),
+                              formatted,
+                              style: const TextStyle(fontSize: 36.0),
                             ),
+                            const SizedBox(width: 8.0),
                             Text(
                               lowerText,
                               textAlign: TextAlign.center,
@@ -77,7 +81,9 @@ class InfoBox extends StatelessWidget {
                             ),
                           ],
                   ),
-                ])),
+                ),
+              ],
+            ),
           ),
         ),
       ),

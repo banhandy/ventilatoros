@@ -1,67 +1,71 @@
-import 'package:flutter/cupertino.dart';
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
 import 'package:flutterappventilator/component/alarmbox.dart';
-import 'package:flutterappventilator/component/logcard.dart';
-import 'package:flutterappventilator/dtmodel.dart';
-import 'dart:async';
-import 'package:soundpool/soundpool.dart';
+import 'package:flutterappventilator/component/confirmdialog.dart';
+import 'package:flutterappventilator/component/database_helper.dart';
 import 'package:flutterappventilator/component/grafikwithpointer.dart';
+import 'package:flutterappventilator/component/graphdbwithpointer.dart';
+import 'package:flutterappventilator/component/info.dart';
+import 'package:flutterappventilator/component/infobox.dart';
 import 'package:flutterappventilator/component/informationdialogbox.dart';
+import 'package:flutterappventilator/component/logcard.dart';
+import 'package:flutterappventilator/component/rangevaluepickerdialog.dart';
 import 'package:flutterappventilator/component/reusablecard.dart';
 import 'package:flutterappventilator/component/settingbutton.dart';
 import 'package:flutterappventilator/component/simplegraph.dart';
-import 'package:flutterappventilator/constants.dart';
-import 'package:flutterappventilator/component/confirmdialog.dart';
 import 'package:flutterappventilator/component/valuepickerdialog.dart';
+import 'package:flutterappventilator/constants.dart';
+import 'package:flutterappventilator/dtmodel.dart';
+import 'package:flutterappventilator/screen/patientdetails.dart';
+import 'package:flutterappventilator/services/demo_ventilator_transport.dart';
+import 'package:flutterappventilator/services/sound_service.dart';
 import 'package:flutterappventilator/ventilator.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:wakelock/wakelock.dart';
-import 'package:flutterappventilator/component/graphdbwithpointer.dart';
-import 'package:flutterappventilator/component/rangevaluepickerdialog.dart';
-import 'package:flutterappventilator/component/database_helper.dart';
-import 'package:flutterappventilator/component/info.dart';
-import 'package:flutterappventilator/component/infobox.dart';
-import 'package:assets_audio_player/assets_audio_player.dart';
-import 'package:flutter_beep/flutter_beep.dart';
 
 class MonitorPage extends StatefulWidget {
-  static String id = "monitor_screen";
+  static const String id = 'monitor_screen';
+
+  final bool isDemo;
+
+  const MonitorPage({super.key, this.isDemo = false});
+
   @override
-  _MonitorPageState createState() => _MonitorPageState();
+  State<MonitorPage> createState() => _MonitorPageState();
 }
 
 class _MonitorPageState extends State<MonitorPage> {
-  final assetsAudioPlayer = AssetsAudioPlayer();
+  final SoundService _soundService = SoundService();
 
   bool soundAlarm = true;
   int index = 0;
   int calibIndex = 0;
-  Ventilator ventilator;
-  String ventType;
-  String patientType;
-  String patientName;
-  String patientGender;
-  DateTime patientBirthDate;
-  int patientAge;
-  int patientHeight;
-  Timer _timer;
+  Ventilator? _ventilator;
+  String ventType = Ventilator.modeCMV;
+  String patientType = Ventilator.optionAdult;
+  String patientName = 'Demo Patient';
+  String patientGender = Ventilator.genderMale;
+  DateTime patientBirthDate = DateTime(1990, 1, 1);
+  int patientAge = 35;
+  int patientHeight = 170;
+  Timer? _timer;
   bool _start = false;
   bool _calibStart = false;
-  int _refreshSpeed = 100;
+  final int _refreshSpeed = 100;
 
-  ///for DB
-  String data;
-  DbHelper dbHelper = DbHelper();
-  List<InfoLog> _lInfo;
+  /// for DB
+  final DbHelper dbHelper = DbHelper();
+  List<InfoLog> _lInfo = <InfoLog>[];
   String prevAlarmText = '';
   bool _infGrph = true;
   int dbIndex = kDataWidth - 1;
-  int lengthDB = 150;
 
-  /// for blinking alarm for each seconds
+  /// for blinking alarm for each second
   String alarmText = '';
   bool alarmTextBlink = false;
   bool airAlarm = false;
@@ -78,9 +82,6 @@ class _MonitorPageState extends State<MonitorPage> {
 
   int _flagSpeed = 0;
   int _flagAlarmSound = 0;
-  Soundpool _soundpool = Soundpool();
-  Future<int> _soundId;
-  int _alarmSoundStreamId;
   bool _showSPO2Graph = false;
   bool _showETCO2Graph = false;
 
@@ -90,111 +91,127 @@ class _MonitorPageState extends State<MonitorPage> {
   bool _showLog = false;
   bool _showInfo = false;
 
-  /// for lung movement
-  double prevVT = 0.0;
   int indexImage = 11;
 
-  ///for state
+  /// for state
   bool flagStatus = false;
   String stringStatus = '';
   String status = 'Idle';
 
-  initVentilator() async {
+  Future<void> _initVentilator() async {
     try {
-      SharedPreferences prefs = await SharedPreferences.getInstance();
-      ventType = prefs.getString('ventType');
-      patientType = prefs.getString('patientType');
-      patientName = prefs.getString('patientName');
-      patientHeight = prefs.getInt('patientHeight');
-      patientGender = prefs.getString('patientGender');
-      if (patientName == null) patientName = 'John Doe';
-      patientBirthDate = DateTime.parse(prefs.getString('birthdate'));
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      ventType = prefs.getString('ventType') ?? Ventilator.modeCMV;
+      patientType = prefs.getString('patientType') ?? Ventilator.optionAdult;
+      patientName = prefs.getString('patientName') ?? 'Demo Patient';
+      patientHeight = prefs.getInt('patientHeight') ?? 170;
+      patientGender = prefs.getString('patientGender') ?? Ventilator.genderMale;
+      final birthStr = prefs.getString('birthdate');
+      patientBirthDate =
+          (birthStr != null ? DateTime.tryParse(birthStr) : null) ??
+              DateTime(1990, 1, 1);
       patientAge =
           (DateTime.now().difference(patientBirthDate).inDays / 365).truncate();
 
-      ventilator = Ventilator(
-          ventType: ventType,
-          patientType: patientType,
-          patientHeight: patientHeight,
-          patientGender: patientGender);
-      _timer = Timer.periodic(
-          Duration(milliseconds: _refreshSpeed), _loopVentilator);
-      dbHelper.insertLogData(LogData(
+      final vent = Ventilator(
+        ventType: ventType,
+        patientType: patientType,
+        patientHeight: patientHeight,
+        patientGender: patientGender,
+        isDemo: widget.isDemo || kIsWeb,
+        soundService: _soundService,
+      );
+      _ventilator = vent;
+
+      await dbHelper.initgraphDb();
+      await dbHelper.insertLogData(
+        LogData(
           log:
-              'Ventilator Setup For New Patient : $patientName, Age : $patientAge, Height : $patientHeight'));
-      setState(() {});
-    } catch (e) {
-      print(e);
+              'Ventilator Setup For New Patient : $patientName, Age : $patientAge, Height : $patientHeight${vent.isDemoMode ? ' [DEMO]' : ''}',
+        ),
+      );
+      getLogCount();
+      getLog();
+
+      _timer = Timer.periodic(
+        Duration(milliseconds: _refreshSpeed),
+        _loopVentilator,
+      );
+      if (mounted) {
+        setState(() {});
+      }
+    } catch (_) {
+      // Fall back to defaults if SharedPreferences fails.
     }
   }
 
-  Future<int> _loadSound() async {
-    var asset = await rootBundle.load("media/beep-09.wav");
-    return await _soundpool.load(asset);
-  }
-
-  Future<void> _playSound() async {
-    var _alarmSound = await _soundId;
-    _alarmSoundStreamId = await _soundpool.play(_alarmSound);
-  }
-
-  ///for DB
-
   void getLogGraph() {
-    Future<List<InfoGrafik>> logList = dbHelper.getDBGraph();
-    logList.then((tableList) {
-      print('log sukses tahap 1 ' + tableList.length.toString());
+    dbHelper.getDBGraph().then((tableList) {
       InfoDS.linfoDS = tableList;
-      ventilator.setUPDBData();
+      _ventilator?.setUPDBData();
+      if (mounted) setState(() {});
     });
   }
 
   void getLog() {
-    Future<List<InfoLog>> logList = dbHelper.getViewLog();
-    logList.then((tableList) {
-      _lInfo = tableList;
+    dbHelper.getViewLog().then((tableList) {
+      if (!mounted) return;
+      setState(() {
+        _lInfo = tableList;
+      });
     });
   }
 
   void getLogCount() {
-    Future<int> logCount = dbHelper.selectLogCount();
-    logCount.then((value) => LogPage.iTotalData = value);
+    dbHelper.selectLogCount().then((value) {
+      LogPage.iTotalData = value;
+    });
   }
-
-  ///end for DB
 
   @override
   void initState() {
     super.initState();
 
-    Wakelock.enable();
-    initVentilator();
-    _soundId = _loadSound();
-
-    ///for DB
-    dbHelper.initgraphDb();
+    if (!kIsWeb) {
+      try {
+        WakelockPlus.enable();
+        SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+        SystemChrome.setPreferredOrientations(<DeviceOrientation>[
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]);
+      } catch (_) {
+        // Ignore platform channel errors in headless tests.
+      }
+    }
 
     InfoIdle.bdelay = false;
     InfoPage.iStart = 0;
     InfoPage.iLength = kDataWidth;
     InfoPage.bInfo = false;
-    getLogCount();
     LogPage.iStart = 0;
     LogPage.iLength = 50;
-    getLog();
+
+    _initVentilator();
   }
 
   @override
   void dispose() {
-    dbHelper.closeDB();
+    _timer?.cancel();
+    _timer = null;
+    unawaited(_ventilator?.connectionStop());
+    unawaited(_soundService.dispose());
     super.dispose();
   }
 
-  _loopVentilator(Timer t) {
+  void _loopVentilator(Timer t) {
+    final vent = _ventilator;
+    if (!mounted || vent == null) return;
+
     setState(() {
-      if (ventilator.getConnection()) {
+      if (vent.getConnection()) {
         if (stringStatus == '' || status == 'Connecting') {
-          status = 'Machine Connected';
+          status = vent.isDemoMode ? 'Demo Simulator Connected' : 'Machine Connected';
         }
         _flagSpeed++;
         _flagAlarmSound++;
@@ -204,31 +221,29 @@ class _MonitorPageState extends State<MonitorPage> {
 
         if (_flagSpeed > 1000 / _refreshSpeed) {
           _flagSpeed = 1;
-          if (_start) _checkAlarm();
+          if (_start) _checkAlarm(vent);
         }
 
         if (_calibStart) {
-          ventilator.startCalib();
-          index = ventilator.getIndex();
+          vent.startCalib();
+          index = vent.getIndex();
         }
         if (_start) {
-          ventilator.startVenting(index);
-          index = ventilator.getIndex();
-          //if (index == kDataWidth) {
-          //  index = 0;
-          //}
+          vent.startVenting(index);
+          index = vent.getIndex();
         } else {
           if (flagStatus) {
             switch (stringStatus) {
               case 'Air':
-                if (ventilator.getAirLeakCheckStatus()) {
+                if (vent.getAirLeakCheckStatus()) {
                   status = 'Success';
                   flagStatus = false;
-                } else
+                } else {
                   status += '.';
+                }
                 break;
               case 'Flow':
-                if (ventilator.getSensorFlowCheckStatus()) {
+                if (vent.getSensorFlowCheckStatus()) {
                   index = 0;
                   _calibStart = false;
                   status = 'Success';
@@ -238,7 +253,7 @@ class _MonitorPageState extends State<MonitorPage> {
                 }
                 break;
               case 'Pressure':
-                if (ventilator.getSensorPressureCheckStatus()) {
+                if (vent.getSensorPressureCheckStatus()) {
                   index = 0;
                   _calibStart = false;
                   status = 'Success';
@@ -248,66 +263,56 @@ class _MonitorPageState extends State<MonitorPage> {
                 }
                 break;
               case 'O2 Cell':
-                if (ventilator.getSensorO2CheckStatus()) {
+                if (vent.getSensorO2CheckStatus()) {
                   status = 'Success';
                   flagStatus = false;
-                } else
+                } else {
                   status += '.';
+                }
                 break;
               case 'Init':
-                if (ventilator.getInitMachineStatus()) {
+                if (vent.getInitMachineStatus()) {
                   status = 'Success';
-
                   flagStatus = false;
-                } else
+                } else {
                   status += '.';
+                }
                 break;
             }
           }
         }
       } else {
-        ventilator.resetCheckList();
+        vent.resetCheckList();
         status = 'Connecting';
         stringStatus = '';
         flagStatus = false;
         _calibStart = false;
       }
     });
-
-    //setState(() {});
   }
 
-  void _checkAlarm() {
-    ventilator.getOtherMachineStatus();
-    if (ventilator.getBatteryStatus() == 5) {
+  void _checkAlarm(Ventilator vent) {
+    vent.getOtherMachineStatus();
+    if (vent.getBatteryStatus() == 5) {
       acAlarm = false;
       batAlarm = false;
-    } else if (ventilator.getBatteryStatus() == 1) {
+    } else if (vent.getBatteryStatus() == 1) {
       batAlarm = true;
       acAlarm = true;
     } else {
       batAlarm = false;
       acAlarm = true;
     }
-    if (ventilator.getO2Flag() == 1)
-      o2Alarm = true;
-    else
-      o2Alarm = false;
-    if (ventilator.getAirFlag() == 1)
-      airAlarm = true;
-    else
-      airAlarm = false;
-    if (ventilator.getUvFlag() == 1)
-      uvAlarm = true;
-    else
-      uvAlarm = false;
+    o2Alarm = vent.getO2Flag() == 1;
+    airAlarm = vent.getAirFlag() == 1;
+    uvAlarm = vent.getUvFlag() == 1;
 
-    if (ventilator.getCurrentHuValue() <
-        ventilator.getMinAlarmValue(Ventilator.stringHumidifier)) {
+    if (vent.getCurrentHuValue() <
+        vent.getMinAlarmValue(Ventilator.stringHumidifier)) {
       hUAlarm = true;
       alarmText = ' |HU LOW| ';
-    } else if (ventilator.getCurrentHuValue() >
-        ventilator.getMaxAlarmValue(Ventilator.stringHumidifier)) {
+    } else if (vent.getCurrentHuValue() >
+        vent.getMaxAlarmValue(Ventilator.stringHumidifier)) {
       hUAlarm = true;
       alarmText = ' |HU HIGH| ';
     } else {
@@ -315,171 +320,315 @@ class _MonitorPageState extends State<MonitorPage> {
       alarmText = '';
     }
 
-    if (ventilator.getTemperatureValue() <
-        ventilator.getMinAlarmValue(Ventilator.stringTemp)) {
+    if (vent.getTemperatureValue() <
+        vent.getMinAlarmValue(Ventilator.stringTemp)) {
       tAlarm = true;
       alarmText += ' |TEMP LOW| ';
-    } else if (ventilator.getTemperatureValue() >
-        ventilator.getMaxAlarmValue(Ventilator.stringTemp)) {
+    } else if (vent.getTemperatureValue() >
+        vent.getMaxAlarmValue(Ventilator.stringTemp)) {
       tAlarm = true;
       alarmText += ' |TEMP HIGH| ';
     } else {
       tAlarm = false;
     }
 
-    if (ventilator.getCurrentFiO2Value() <
-        ventilator.getMinAlarmValue(Ventilator.stringFiO2)) {
+    if (vent.getCurrentFiO2Value() <
+        vent.getMinAlarmValue(Ventilator.stringFiO2)) {
       fiO2Alarm = true;
       alarmText += ' |FIO2 LOW| ';
-    } else if (ventilator.getCurrentFiO2Value() >
-        ventilator.getMaxAlarmValue(Ventilator.stringFiO2)) {
+    } else if (vent.getCurrentFiO2Value() >
+        vent.getMaxAlarmValue(Ventilator.stringFiO2)) {
       fiO2Alarm = true;
       alarmText += ' |FIO2 HIGH| ';
     } else {
       fiO2Alarm = false;
     }
 
-    if (ventilator.getPPeakValue() <
-        ventilator.getMinAlarmValue(Ventilator.stringPressure)) {
+    if (vent.getPPeakValue() <
+        vent.getMinAlarmValue(Ventilator.stringPressure)) {
       pAlarm = true;
       alarmText += ' |PRESSURE LOW| ';
-    } else if (ventilator.getPPeakValue() >
-        ventilator.getMaxAlarmValue(Ventilator.stringPressure)) {
+    } else if (vent.getPPeakValue() >
+        vent.getMaxAlarmValue(Ventilator.stringPressure)) {
       pAlarm = true;
       alarmText += ' |PRESSURE HIGH| ';
     } else {
       pAlarm = false;
     }
 
-    if (ventilator.getCurrentMve() <
-        ventilator.getMinAlarmValue(Ventilator.stringMinuteVentilation)) {
+    if (vent.getCurrentMve() <
+        vent.getMinAlarmValue(Ventilator.stringMinuteVentilation)) {
       mVeAlarm = true;
       alarmText += ' |MVe LOW| ';
-    } else if (ventilator.getCurrentMve() >
-        ventilator.getMaxAlarmValue(Ventilator.stringMinuteVentilation)) {
+    } else if (vent.getCurrentMve() >
+        vent.getMaxAlarmValue(Ventilator.stringMinuteVentilation)) {
       mVeAlarm = true;
       alarmText += ' |MVe HIGH| ';
     } else {
       mVeAlarm = false;
     }
 
-    if (ventilator.getCurrentVTi() <
-        ventilator.getMinAlarmValue(Ventilator.stringVTidal)) {
+    if (vent.getCurrentVTi() < vent.getMinAlarmValue(Ventilator.stringVTidal)) {
       vtEAlarm = true;
       alarmText += ' |VT LOW| ';
-    } else if (ventilator.getCurrentVTi() >
-        ventilator.getMaxAlarmValue(Ventilator.stringVTidal)) {
+    } else if (vent.getCurrentVTi() >
+        vent.getMaxAlarmValue(Ventilator.stringVTidal)) {
       vtEAlarm = true;
       alarmText += ' |VT HIGH| ';
     } else {
       vtEAlarm = false;
     }
-    if (alarmText != '') {
+
+    if (alarmText.isNotEmpty) {
       alarmTextBlink = true;
       if (prevAlarmText.compareTo(alarmText) != 0) {
         prevAlarmText = alarmText;
-        dbHelper.insertLogData(LogData(log: 'Alarm :  ' + alarmText));
+        dbHelper.insertLogData(LogData(log: 'Alarm :  $alarmText'));
       }
-    } else
+    } else {
       alarmTextBlink = false;
+      prevAlarmText = '';
+    }
   }
 
   bool _blinkAlarm(bool alarm) {
     if (alarm) {
       if (_flagSpeed == 1000 / _refreshSpeed) {
-        if (_start) if (soundAlarm && _flagAlarmSound == 2000 / _refreshSpeed)
-
-          //AssetsAudioPlayer.playAndForget(Audio("media/beep-09.wav"));
-          //_playSound();
-          FlutterBeep.playSysSound(AndroidSoundIDs.TONE_CDMA_ABBR_ALERT);
+        if (_start && soundAlarm && _flagAlarmSound == 2000 / _refreshSpeed) {
+          unawaited(_soundService.playAlarmBeep());
+        }
         return true;
       }
     }
     return false;
   }
 
-  AppBar _generateHeader() {
-    return ventilator.getCalibrationStatus() && ventilator.getConnection()
-        ? AppBar(
-            title: Visibility(
-              visible: alarmTextBlink && _start ? false : true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: <Widget>[
-                  Container(
-                    child: Hero(
-                        tag: 'logo', child: Image.asset('images/logo.png')),
-                    width: 180.0,
-                  ),
-                  Text(
-                    "Ventilator",
-                    textAlign: TextAlign.right,
-                  ),
-                ],
+  Widget _buildDemoBadge(Ventilator vent) {
+    final scenario = vent.demoScenario;
+    final label = scenario == DemoScenario.normal
+        ? 'DEMO MODE'
+        : 'DEMO • ${scenario.label.toUpperCase()}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 10.0),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20.0),
+        onTap: _showDemoControlsDialog,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
+          decoration: BoxDecoration(
+            color: Colors.amber.shade700,
+            borderRadius: BorderRadius.circular(20.0),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(Icons.science, size: 18.0, color: Colors.black),
+              const SizedBox(width: 6.0),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.black,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13.0,
+                ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showDemoControlsDialog() async {
+    final vent = _ventilator;
+    if (vent == null) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            backgroundColor: kSecondaryColor,
+            title: const Row(
+              children: <Widget>[
+                Icon(Icons.science, color: Colors.amber),
+                SizedBox(width: 10.0),
+                Text('Demo Simulator Controls'),
+              ],
             ),
-            flexibleSpace: Container(
-              color: _blinkAlarm(alarmTextBlink) && _start
-                  ? kAccentColor
-                  : kPrimaryColor,
-              child: Center(
-                child: GestureDetector(
-                  onDoubleTap: () {
-                    soundAlarm = !soundAlarm;
-                  },
-                  child: Text(
-                    _start ? alarmText : '',
-                    style: TextStyle(fontSize: 30.0),
-                  ),
+            content: SizedBox(
+              width: 480.0,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (!vent.getCalibrationStatus()) ...<Widget>[
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.amber.shade700,
+                          foregroundColor: Colors.black,
+                        ),
+                        icon: const Icon(Icons.check_circle),
+                        label: const Text('Auto-Pass All Calibration Checks'),
+                        onPressed: () {
+                          vent.autoPassDemoCalibration();
+                          dbHelper.insertLogData(
+                            LogData(log: 'Demo Mode : Auto-Pass Calibration'),
+                          );
+                          setState(() {
+                            status = 'Demo Ready';
+                            flagStatus = false;
+                            _calibStart = false;
+                          });
+                          setDialogState(() {});
+                        },
+                      ),
+                      const SizedBox(height: 12.0),
+                    ],
+                    const Text(
+                      'Select Clinical Scenario:',
+                      style: TextStyle(
+                        fontSize: 16.0,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8.0),
+                    ...DemoScenario.values.map((scenario) {
+                      final selected = vent.demoScenario == scenario;
+                      return Card(
+                        color: selected ? kAccentColor : kPrimaryColor,
+                        child: ListTile(
+                          leading: Icon(
+                            selected
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_unchecked,
+                            color: Colors.white,
+                          ),
+                          title: Text(scenario.label),
+                          subtitle: Text(
+                            scenario.description,
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          onTap: () {
+                            vent.setDemoScenario(scenario);
+                            dbHelper.insertLogData(
+                              LogData(
+                                log: 'Demo Scenario : ${scenario.label}',
+                              ),
+                            );
+                            setState(() {});
+                            setDialogState(() {});
+                          },
+                        ),
+                      );
+                    }),
+                  ],
                 ),
               ),
             ),
             actions: <Widget>[
-              Visibility(
-                visible: alarmTextBlink && _start ? false : true,
-                child: Padding(
-                  padding: EdgeInsets.only(right: 10.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      Text(
-                        kVentSeries,
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 28.0,
-                        ),
-                      ),
-                      Text(
-                        kSerialNumber,
-                        textAlign: TextAlign.right,
-                        style: TextStyle(fontSize: 15.0),
-                      ),
-                    ],
-                  ),
-                ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('CLOSE'),
               ),
             ],
-          )
-        : null;
+          );
+        },
+      ),
+    );
   }
 
-  Future<bool> _showInformationDialog(
-      String title, Widget child, Color bgColor, Color btnOkColor) async {
-    final selectedValue = await showDialog<bool>(
-        context: context,
-        builder: (context) => InfoDialog(
-              childWidget: child,
-              title: title,
-              bgColor: bgColor,
-              btnOkColor: btnOkColor,
-            ));
-    return selectedValue;
+  PreferredSizeWidget? _generateHeader(Ventilator vent) {
+    final bool ready = vent.getCalibrationStatus() && vent.getConnection();
+    if (!ready && !vent.isDemoMode) return null;
+
+    return AppBar(
+      automaticallyImplyLeading: false,
+      title: Visibility(
+        visible: !(alarmTextBlink && _start),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Hero(
+              tag: 'logo',
+              child: Image.asset(
+                'images/logo.png',
+                height: 36.0,
+                fit: BoxFit.contain,
+              ),
+            ),
+            const SizedBox(width: 10.0),
+            const Text('Ventilator'),
+          ],
+        ),
+      ),
+      flexibleSpace: Container(
+        color: _blinkAlarm(alarmTextBlink) && _start
+            ? kAccentColor
+            : kPrimaryColor,
+        child: Center(
+          child: GestureDetector(
+            onDoubleTap: () {
+              soundAlarm = !soundAlarm;
+            },
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                _start ? alarmText : '',
+                style: const TextStyle(fontSize: 26.0, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ),
+      ),
+      actions: <Widget>[
+        if (vent.isDemoMode) _buildDemoBadge(vent),
+        Visibility(
+          visible: !(alarmTextBlink && _start),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 10.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                Text(
+                  kVentSeries,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontSize: 22.0),
+                ),
+                Text(
+                  kSerialNumber,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontSize: 13.0),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<bool?> _showInformationDialog(
+    String title,
+    Widget child,
+    Color bgColor,
+    Color btnOkColor,
+  ) {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => InfoDialog(
+        childWidget: child,
+        title: title,
+        bgColor: bgColor,
+        btnOkColor: btnOkColor,
+      ),
+    );
   }
 
   Future<bool> _showConfirmationDialog(String title, Widget child) async {
-    // <-- note the async keyword here
-
-    final selectedValue = await showDialog<bool>(
+    final bool? selectedValue = await showDialog<bool>(
       context: context,
       builder: (context) => ConfirmDialog(
         childWidget: child,
@@ -489,26 +638,25 @@ class _MonitorPageState extends State<MonitorPage> {
         btnYesColor: kSecondaryColor,
       ),
     );
-
-    return selectedValue;
+    return selectedValue ?? false;
   }
 
-  Future<double> _showValuePickerDialogDecimal(
-      String title,
-      double value,
-      String unit,
-      Color bgColor,
-      Color btnColor,
-      bool unitFront,
-      double division) async {
-    // <-- note the async keyword here
-
-    final selectedValue = await showDialog<double>(
+  Future<double?> _showValuePickerDialogDecimal(
+    String title,
+    double value,
+    String unit,
+    Color bgColor,
+    Color btnColor,
+    bool unitFront,
+    double division,
+  ) {
+    final vent = _ventilator!;
+    return showDialog<double>(
       context: context,
       builder: (context) => ValuePickerDialog(
         initialValue: value,
-        minValue: ventilator.getMinSettingValue(title),
-        maxValue: ventilator.getMaxSettingValue(title),
+        minValue: vent.getMinSettingValue(title),
+        maxValue: vent.getMaxSettingValue(title),
         title: title,
         unit: unit,
         bgColor: bgColor,
@@ -518,26 +666,24 @@ class _MonitorPageState extends State<MonitorPage> {
         division: division,
       ),
     );
-
-    return selectedValue.toDouble();
   }
 
-  Future<MinMaxData> _showRangeValuePickerDialogInt(
-      String title,
-      MinMaxData minMaxData,
-      String unit,
-      Color bgColor,
-      Color btnColor,
-      bool unitFront,
-      double division) async {
-    // <-- note the async keyword here
-
-    final selectedValue = await showDialog<MinMaxData>(
+  Future<MinMaxData?> _showRangeValuePickerDialogInt(
+    String title,
+    MinMaxData minMaxData,
+    String unit,
+    Color bgColor,
+    Color btnColor,
+    bool unitFront,
+    double division,
+  ) {
+    final vent = _ventilator!;
+    return showDialog<MinMaxData>(
       context: context,
       builder: (context) => RangeValuePickerDialog(
         minMaxData: minMaxData,
-        minValue: ventilator.getMinSettingValue(title),
-        maxValue: ventilator.getMaxSettingValue(title),
+        minValue: vent.getMinSettingValue(title),
+        maxValue: vent.getMaxSettingValue(title),
         title: title,
         unit: unit,
         bgColor: bgColor,
@@ -546,20 +692,24 @@ class _MonitorPageState extends State<MonitorPage> {
         division: division,
       ),
     );
-
-    return selectedValue;
   }
 
-  Future<int> _showValuePickerDialogInt(String title, int value, String unit,
-      Color bgColor, Color btnColor, bool unitFront, double division) async {
-    // <-- note the async keyword here
-
-    final selectedValue = await showDialog<double>(
+  Future<int?> _showValuePickerDialogInt(
+    String title,
+    int value,
+    String unit,
+    Color bgColor,
+    Color btnColor,
+    bool unitFront,
+    double division,
+  ) async {
+    final vent = _ventilator!;
+    final double? selectedValue = await showDialog<double>(
       context: context,
       builder: (context) => ValuePickerDialog(
         initialValue: value.toDouble(),
-        minValue: ventilator.getMinSettingValue(title),
-        maxValue: ventilator.getMaxSettingValue(title),
+        minValue: vent.getMinSettingValue(title),
+        maxValue: vent.getMaxSettingValue(title),
         title: title,
         unit: unit,
         bgColor: bgColor,
@@ -568,86 +718,90 @@ class _MonitorPageState extends State<MonitorPage> {
         division: division,
       ),
     );
-
-    return selectedValue.toInt();
+    return selectedValue?.toInt();
   }
 
-  List<Widget> _generateStatusText() {
+  List<Widget> _generateStatusText(Ventilator vent) {
     return <Widget>[
       Expanded(
-        child: !ventilator.isBluetoothError()
+        child: !vent.isBluetoothError()
             ? Center(
-                child: Text(
-                  'Status : ' + status,
-                  style: TextStyle(fontSize: 30.0),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Status : $status',
+                    style: const TextStyle(fontSize: 26.0),
+                  ),
                 ),
               )
             : MaterialButton(
                 color: kAccentColor,
-                child: Text(
+                child: const Text(
                   'Connect To Machine',
-                  style: TextStyle(fontSize: 30.0),
+                  style: TextStyle(fontSize: 26.0),
                 ),
                 onPressed: () {
-                  ventilator.reconnectToMachine();
+                  vent.reconnectToMachine();
                 },
               ),
       ),
     ];
   }
 
-  List<Widget> _generateEmptyBlock() {
-    return <Widget>[
-      Container(),
-    ];
-  }
-
-  List<Widget> _generateSettingButtons() {
+  List<Widget> _generateSettingButtons(Ventilator vent) {
     return <Widget>[
       SettingButton(
         btnColor: kSecondaryColor,
         title: Ventilator.stringFiO2,
         unit: '%',
-        value: ventilator == null ? 0 : ventilator.getFiO2Value(),
+        value: vent.getFiO2Value(),
         onPress: () async {
-          int selectedValue = await _showValuePickerDialogInt(
-              Ventilator.stringFiO2,
-              ventilator.getFiO2Value(),
-              '%',
-              kSecondaryColor,
-              kAccentColor,
-              false,
-              10);
-          ventilator.setFiO2Value(selectedValue);
-          dbHelper.insertLogData(LogData(
-              log: 'Set :  ' +
-                  Ventilator.stringFiO2 +
-                  ' to ' +
-                  selectedValue.toString()));
+          final int? selectedValue = await _showValuePickerDialogInt(
+            Ventilator.stringFiO2,
+            vent.getFiO2Value(),
+            '%',
+            kSecondaryColor,
+            kAccentColor,
+            false,
+            10,
+          );
+          if (selectedValue != null) {
+            vent.setFiO2Value(selectedValue);
+            unawaited(
+              dbHelper.insertLogData(
+                LogData(log: 'Set :  ${Ventilator.stringFiO2} to $selectedValue'),
+              ),
+            );
+          }
         },
       ),
       Visibility(
-        visible: ventilator == null ? true : ventilator.isVisibleVolume(),
+        visible: vent.isVisibleVolume(),
         child: SettingButton(
           btnColor: kSecondaryColor,
           title: Ventilator.stringVTidal,
           unit: 'ml',
-          value: ventilator == null ? 0 : ventilator.getVTidalValue(),
+          value: vent.getVTidalValue(),
           onPress: () async {
-            int selectedValue = await _showValuePickerDialogInt(
-                Ventilator.stringVTidal,
-                ventilator.getVTidalValue(),
-                'ml',
-                kSecondaryColor,
-                kAccentColor,
-                false,
-                50);
-            ventilator.setVTidalValue(selectedValue);
-            dbHelper.insertLogData(LogData(
-                log: 'Set :  ' +
-                    Ventilator.stringVTidal +
-                    ' to ' +
-                    selectedValue.toString()));
+            final int? selectedValue = await _showValuePickerDialogInt(
+              Ventilator.stringVTidal,
+              vent.getVTidalValue(),
+              'ml',
+              kSecondaryColor,
+              kAccentColor,
+              false,
+              50,
+            );
+            if (selectedValue != null) {
+              vent.setVTidalValue(selectedValue);
+              unawaited(
+                dbHelper.insertLogData(
+                  LogData(
+                    log: 'Set :  ${Ventilator.stringVTidal} to $selectedValue',
+                  ),
+                ),
+              );
+            }
           },
         ),
       ),
@@ -655,73 +809,86 @@ class _MonitorPageState extends State<MonitorPage> {
         btnColor: kSecondaryColor,
         title: Ventilator.stringPeep,
         unit: 'cmH2O',
-        value: ventilator == null ? 0 : ventilator.getPeepValue(),
+        value: vent.getPeepValue(),
         onPress: () async {
-          int selectedValue = await _showValuePickerDialogInt(
-              Ventilator.stringPeep,
-              ventilator.getPeepValue(),
-              'cmH2O',
-              kSecondaryColor,
-              kAccentColor,
-              false,
-              1);
-          ventilator.setPeepValue(selectedValue);
-          dbHelper.insertLogData(LogData(
-              log: 'Set :  ' +
-                  Ventilator.stringPeep +
-                  ' to ' +
-                  selectedValue.toString()));
+          final int? selectedValue = await _showValuePickerDialogInt(
+            Ventilator.stringPeep,
+            vent.getPeepValue(),
+            'cmH2O',
+            kSecondaryColor,
+            kAccentColor,
+            false,
+            1,
+          );
+          if (selectedValue != null) {
+            vent.setPeepValue(selectedValue);
+            unawaited(
+              dbHelper.insertLogData(
+                LogData(log: 'Set :  ${Ventilator.stringPeep} to $selectedValue'),
+              ),
+            );
+          }
         },
       ),
       Visibility(
-        visible: ventilator == null ? true : ventilator.isVisiblePressure(),
+        visible: vent.isVisiblePressure(),
         child: SettingButton(
           btnColor: kSecondaryColor,
           title: Ventilator.stringPressure,
           unit: 'cmH2O',
-          value: ventilator == null ? 0 : ventilator.getPressureValue(),
+          value: vent.getPressureValue(),
           onPress: () async {
-            int selectedValue = await _showValuePickerDialogInt(
-                Ventilator.stringPressure,
-                ventilator.getPressureValue(),
-                'cmH2O',
-                kSecondaryColor,
-                kAccentColor,
-                false,
-                10);
-            ventilator.setPressureValue(selectedValue);
-            dbHelper.insertLogData(LogData(
-                log: 'Set :  ' +
-                    Ventilator.stringPressure +
-                    ' to ' +
-                    selectedValue.toString()));
+            final int? selectedValue = await _showValuePickerDialogInt(
+              Ventilator.stringPressure,
+              vent.getPressureValue(),
+              'cmH2O',
+              kSecondaryColor,
+              kAccentColor,
+              false,
+              10,
+            );
+            if (selectedValue != null) {
+              vent.setPressureValue(selectedValue);
+              unawaited(
+                dbHelper.insertLogData(
+                  LogData(
+                    log: 'Set :  ${Ventilator.stringPressure} to $selectedValue',
+                  ),
+                ),
+              );
+            }
           },
         ),
       ),
       Visibility(
-        visible: ventilator == null ? true : ventilator.isVisibleFlow(),
+        visible: vent.isVisibleFlow(),
         child: SettingButton(
           btnColor: kSecondaryColor,
           title: Ventilator.stringFlow,
           unit: 'lpm',
-          decimalValue: ventilator == null ? 0 : ventilator.getFlowValue(),
+          decimalValue: vent.getFlowValue(),
           isDecimal: true,
           onPress: () async {
-            double selectedValue = await _showValuePickerDialogDecimal(
-                Ventilator.stringFlow,
-                ventilator == null ? 0 : ventilator.getFlowValue(),
-                'lpm',
-                kSecondaryColor,
-                kAccentColor,
-                false,
-                0.5);
-            ventilator
-                .setFlowValue(num.parse(selectedValue.toStringAsFixed(1)));
-            dbHelper.insertLogData(LogData(
-                log: 'Set :  ' +
-                    Ventilator.stringFlow +
-                    ' to ' +
-                    selectedValue.toStringAsFixed(1)));
+            final double? selectedValue = await _showValuePickerDialogDecimal(
+              Ventilator.stringFlow,
+              vent.getFlowValue(),
+              'lpm',
+              kSecondaryColor,
+              kAccentColor,
+              false,
+              0.5,
+            );
+            if (selectedValue != null) {
+              vent.setFlowValue(double.parse(selectedValue.toStringAsFixed(1)));
+              unawaited(
+                dbHelper.insertLogData(
+                  LogData(
+                    log:
+                        'Set :  ${Ventilator.stringFlow} to ${selectedValue.toStringAsFixed(1)}',
+                  ),
+                ),
+              );
+            }
           },
         ),
       ),
@@ -729,95 +896,81 @@ class _MonitorPageState extends State<MonitorPage> {
         btnColor: kSecondaryColor,
         title: Ventilator.stringOverPressure,
         unit: 'cmH2O',
-        value: ventilator == null ? 0 : ventilator.getOverPressureValue(),
+        value: vent.getOverPressureValue(),
         onPress: () async {
-          int selectedValue = await _showValuePickerDialogInt(
-              Ventilator.stringOverPressure,
-              ventilator.getOverPressureValue(),
-              'cmH2O',
-              kSecondaryColor,
-              kAccentColor,
-              false,
-              10);
-          ventilator.setOverPressureValue(selectedValue);
-          dbHelper.insertLogData(LogData(
-              log: 'Set :  ' +
-                  Ventilator.stringPressure +
-                  ' to ' +
-                  selectedValue.toString()));
+          final int? selectedValue = await _showValuePickerDialogInt(
+            Ventilator.stringOverPressure,
+            vent.getOverPressureValue(),
+            'cmH2O',
+            kSecondaryColor,
+            kAccentColor,
+            false,
+            10,
+          );
+          if (selectedValue != null) {
+            vent.setOverPressureValue(selectedValue);
+            unawaited(
+              dbHelper.insertLogData(
+                LogData(
+                  log: 'Set :  ${Ventilator.stringOverPressure} to $selectedValue',
+                ),
+              ),
+            );
+          }
         },
-      ),
-      Visibility(
-        visible: false,
-        child: SettingButton(
-          btnColor: kSecondaryColor,
-          title: Ventilator.stringHumidifier,
-          unit: '%',
-          value: ventilator == null ? 0 : ventilator.getHumidifierValue(),
-          onPress: () async {
-            int selectedValue = await _showValuePickerDialogInt(
-                Ventilator.stringHumidifier,
-                ventilator.getHumidifierValue(),
-                '%',
-                kSecondaryColor,
-                kAccentColor,
-                false,
-                5);
-            ventilator.setHumidifierValue(selectedValue);
-            dbHelper.insertLogData(LogData(
-                log: 'Set :  ' +
-                    Ventilator.stringHumidifier +
-                    ' to ' +
-                    selectedValue.toString()));
-          },
-        ),
       ),
       Visibility(
         visible: ventType == Ventilator.modePSV,
         child: SettingButton(
           onLongPress: () async {
-            bool _reverseIE = await _showConfirmationDialog(
-                'Switch Trigger',
-                Text(
-                  ventilator.getSelectedTrigger() == Ventilator.stringPTrigger
-                      ? 'Switch To ' + Ventilator.stringFTrigger + ' ?'
-                      : 'Switch To ' + Ventilator.stringPTrigger + '?',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 20.0),
-                ));
-            if (_reverseIE) ventilator.switchTrigger();
+            final bool switchConfirmed = await _showConfirmationDialog(
+              'Switch Trigger',
+              Text(
+                vent.getSelectedTrigger() == Ventilator.stringPTrigger
+                    ? 'Switch To ${Ventilator.stringFTrigger} ?'
+                    : 'Switch To ${Ventilator.stringPTrigger}?',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 20.0),
+              ),
+            );
+            if (switchConfirmed) vent.switchTrigger();
           },
           btnColor: kSecondaryColor,
-          title: ventilator == null ? '' : ventilator.getSelectedTrigger(),
-          unit: ventilator.getSelectedTrigger() == Ventilator.stringPTrigger
+          title: vent.getSelectedTrigger(),
+          unit: vent.getSelectedTrigger() == Ventilator.stringPTrigger
               ? 'cmH2O'
               : 'lpm',
-          value: ventilator == null
-              ? 0
-              : ventilator.getSelectedTrigger() == Ventilator.stringPTrigger
-                  ? ventilator.getPTrigger()
-                  : ventilator.getFTrigger(),
+          value: vent.getSelectedTrigger() == Ventilator.stringPTrigger
+              ? vent.getPTrigger()
+              : vent.getFTrigger(),
           onPress: () async {
-            int selectedValue = await _showValuePickerDialogInt(
-                ventilator.getSelectedTrigger(),
-                ventilator.getSelectedTrigger() == Ventilator.stringPTrigger
-                    ? ventilator.getPTrigger()
-                    : ventilator.getFTrigger(),
-                ventilator.getSelectedTrigger() == Ventilator.stringPTrigger
-                    ? 'cmH2O'
-                    : 'lpm',
-                kSecondaryColor,
-                kAccentColor,
-                false,
-                1);
-            ventilator.getSelectedTrigger() == Ventilator.stringPTrigger
-                ? ventilator.setPTrigger(selectedValue)
-                : ventilator.setFTrigger(selectedValue);
-            dbHelper.insertLogData(LogData(
-                log: 'Set :  ' +
-                    ventilator.getSelectedTrigger() +
-                    ' to ' +
-                    selectedValue.toString()));
+            final int? selectedValue = await _showValuePickerDialogInt(
+              vent.getSelectedTrigger(),
+              vent.getSelectedTrigger() == Ventilator.stringPTrigger
+                  ? vent.getPTrigger()
+                  : vent.getFTrigger(),
+              vent.getSelectedTrigger() == Ventilator.stringPTrigger
+                  ? 'cmH2O'
+                  : 'lpm',
+              kSecondaryColor,
+              kAccentColor,
+              false,
+              1,
+            );
+            if (selectedValue != null) {
+              if (vent.getSelectedTrigger() == Ventilator.stringPTrigger) {
+                vent.setPTrigger(selectedValue);
+              } else {
+                vent.setFTrigger(selectedValue);
+              }
+              unawaited(
+                dbHelper.insertLogData(
+                  LogData(
+                    log: 'Set :  ${vent.getSelectedTrigger()} to $selectedValue',
+                  ),
+                ),
+              );
+            }
           },
         ),
       ),
@@ -828,173 +981,155 @@ class _MonitorPageState extends State<MonitorPage> {
           btnColor: kSecondaryColor,
           title: Ventilator.stringSpontaneousBreath,
           unit: 'cycle',
-          value: ventilator == null ? 0 : ventilator.getSpontanBreath(),
+          value: vent.getSpontanBreath(),
           onPress: () async {
-            int selectedValue = await _showValuePickerDialogInt(
-                Ventilator.stringSpontaneousBreath,
-                ventilator.getSpontanBreath(),
-                'cycle',
-                kSecondaryColor,
-                kAccentColor,
-                false,
-                1);
-            ventilator.setSpontanBreath(selectedValue);
-            dbHelper.insertLogData(LogData(
-                log: 'Set :  ' +
-                    Ventilator.stringSpontaneousBreath +
-                    ' to ' +
-                    selectedValue.toString()));
+            final int? selectedValue = await _showValuePickerDialogInt(
+              Ventilator.stringSpontaneousBreath,
+              vent.getSpontanBreath(),
+              'cycle',
+              kSecondaryColor,
+              kAccentColor,
+              false,
+              1,
+            );
+            if (selectedValue != null) {
+              vent.setSpontanBreath(selectedValue);
+              unawaited(
+                dbHelper.insertLogData(
+                  LogData(
+                    log:
+                        'Set :  ${Ventilator.stringSpontaneousBreath} to $selectedValue',
+                  ),
+                ),
+              );
+            }
           },
         ),
       ),
       Visibility(
-        visible: ventilator == null ? true : ventilator.isVisibleIERatio(),
+        visible: vent.isVisibleIERatio(),
         child: SettingButton(
           onLongPress: () async {
-            bool _reverseIE = await _showConfirmationDialog(
-                'Reverse IE Ratio',
-                Text(
-                  'Do You Want to Reverse I/E Ratio?',
-                  style: TextStyle(fontSize: 20.0),
-                ));
-            if (_reverseIE) ventilator.setReverseIE();
+            final bool reverseIE = await _showConfirmationDialog(
+              'Reverse IE Ratio',
+              const Text(
+                'Do You Want to Reverse I/E Ratio?',
+                style: TextStyle(fontSize: 20.0),
+              ),
+            );
+            if (reverseIE) vent.setReverseIE();
           },
           btnColor: kSecondaryColor,
           title: Ventilator.stringIERatio,
-          unit: ventilator == null
-              ? ''
-              : ventilator.isReverseIE()
-                  ? '/ 1'
-                  : '1 /',
-          decimalValue: ventilator == null ? 0 : ventilator.getIERatioValue(),
-          //value: ventilator.getIERatioValue(),
-          unitFront: ventilator == null
-              ? false
-              : ventilator.isReverseIE()
-                  ? false
-                  : true,
+          unit: vent.isReverseIE() ? '/ 1' : '1 /',
+          decimalValue: vent.getIERatioValue(),
+          unitFront: !vent.isReverseIE(),
           isDecimal: true,
           onPress: () async {
-            double selectedValue = await _showValuePickerDialogDecimal(
-                Ventilator.stringIERatio,
-                ventilator.getIERatioValue(),
-                ventilator.isReverseIE() ? '/ 1' : '1 /',
-                kSecondaryColor,
-                kAccentColor,
-                ventilator.isReverseIE() ? false : true,
-                0.1);
-            ventilator
-                .setIERatioValue(num.parse(selectedValue.toStringAsFixed(1)));
-            dbHelper.insertLogData(LogData(
-                log: 'Set :  ' +
-                    Ventilator.stringIERatio +
-                    ' to ' +
-                    selectedValue.toStringAsFixed(1)));
+            final double? selectedValue = await _showValuePickerDialogDecimal(
+              Ventilator.stringIERatio,
+              vent.getIERatioValue(),
+              vent.isReverseIE() ? '/ 1' : '1 /',
+              kSecondaryColor,
+              kAccentColor,
+              !vent.isReverseIE(),
+              0.1,
+            );
+            if (selectedValue != null) {
+              vent.setIERatioValue(
+                double.parse(selectedValue.toStringAsFixed(1)),
+              );
+              unawaited(
+                dbHelper.insertLogData(
+                  LogData(
+                    log:
+                        'Set :  ${Ventilator.stringIERatio} to ${selectedValue.toStringAsFixed(1)}',
+                  ),
+                ),
+              );
+            }
           },
         ),
       ),
       Visibility(
-        visible: ventilator == null ? true : ventilator.isVisibleRespiration(),
+        visible: vent.isVisibleRespiration(),
         child: SettingButton(
           btnColor: kSecondaryColor,
           title: Ventilator.stringResRate,
           unit: 'bpm',
-          value: ventilator == null ? 0 : ventilator.getRestRateValue(),
+          value: vent.getRestRateValue(),
           onPress: () async {
-            int selectedValue = await _showValuePickerDialogInt(
-                Ventilator.stringResRate,
-                ventilator.getRestRateValue(),
-                'bpm',
-                kSecondaryColor,
-                kAccentColor,
-                false,
-                1);
-            ventilator.setRestRateValue(selectedValue);
-            dbHelper.insertLogData(LogData(
-                log: 'Set :  ' +
-                    Ventilator.stringResRate +
-                    ' to ' +
-                    selectedValue.toString()));
+            final int? selectedValue = await _showValuePickerDialogInt(
+              Ventilator.stringResRate,
+              vent.getRestRateValue(),
+              'bpm',
+              kSecondaryColor,
+              kAccentColor,
+              false,
+              1,
+            );
+            if (selectedValue != null) {
+              vent.setRestRateValue(selectedValue);
+              unawaited(
+                dbHelper.insertLogData(
+                  LogData(
+                    log:
+                        'Set :  ${Ventilator.stringResRate} to $selectedValue',
+                  ),
+                ),
+              );
+            }
           },
         ),
       ),
     ];
   }
 
-  List<Widget> _generateStatusRow() {
+  List<Widget> _generateStatusRow(Ventilator vent) {
     return <Widget>[
       Expanded(
         child: ReusableCard(
-          onPress: () async {
+          onPress: () {
             _showInformationDialog(
-                'Patient Information',
-                Column(
-                  children: <Widget>[
-                    Center(
-                      child: FaIcon(
-                        FontAwesomeIcons.userInjured,
-                        size: 50.0,
-                      ),
-                    ),
-                    SizedBox(
-                      height: 20.0,
-                    ),
-                    Text(
-                      'Name : ' + patientName,
-                      style: TextStyle(fontSize: 30.0),
-                    ),
-                    SizedBox(
-                      height: 20.0,
-                    ),
-                    Text(
-                      'Age : ' + patientAge.toString(),
-                      style: TextStyle(fontSize: 30.0),
-                    ),
-                    SizedBox(
-                      height: 20.0,
-                    ),
-                    Text(
-                      'Height : ' + patientHeight.toString() + ' cm',
-                      style: TextStyle(fontSize: 30.0),
-                    ),
-                    SizedBox(
-                      height: 20.0,
-                    ),
-                    Text(
-                      'Gender : ' + patientGender,
-                      style: TextStyle(fontSize: 30.0),
-                    ),
-                    SizedBox(
-                      height: 20.0,
-                    ),
-                    Text(
-                      'IBW : ' +
-                          ventilator.getWeight().toStringAsFixed(1) +
-                          ' kg',
-                      style: TextStyle(fontSize: 30.0),
-                    ),
-                    SizedBox(
-                      height: 20.0,
-                    ),
-                    Text(
-                      'Ideal TV (' +
-                          kVtIBW.toString() +
-                          ' ml/kg) :' +
-                          ventilator.getIdealVT().toString() +
-                          ' ml',
-                      style: TextStyle(fontSize: 30.0),
-                    ),
-                  ],
-                ),
-                kSecondaryColor,
-                kAccentColor);
+              'Patient Information',
+              Column(
+                children: <Widget>[
+                  const Center(
+                    child: FaIcon(FontAwesomeIcons.userInjured, size: 44.0),
+                  ),
+                  const SizedBox(height: 16.0),
+                  Text('Name : $patientName', style: const TextStyle(fontSize: 22.0)),
+                  const SizedBox(height: 10.0),
+                  Text('Age : $patientAge', style: const TextStyle(fontSize: 22.0)),
+                  const SizedBox(height: 10.0),
+                  Text(
+                    'Height : $patientHeight cm',
+                    style: const TextStyle(fontSize: 22.0),
+                  ),
+                  const SizedBox(height: 10.0),
+                  Text(
+                    'Gender : $patientGender',
+                    style: const TextStyle(fontSize: 22.0),
+                  ),
+                  const SizedBox(height: 10.0),
+                  Text(
+                    'IBW : ${vent.getWeight().toStringAsFixed(1)} kg',
+                    style: const TextStyle(fontSize: 22.0),
+                  ),
+                  const SizedBox(height: 10.0),
+                  Text(
+                    'Ideal TV ($kVtIBW ml/kg) : ${vent.getIdealVT()} ml',
+                    style: const TextStyle(fontSize: 22.0),
+                  ),
+                ],
+              ),
+              kSecondaryColor,
+              kAccentColor,
+            );
           },
           colour: kSecondaryColor,
-          cardChild: Center(
-            child: FaIcon(
-              FontAwesomeIcons.userInjured,
-              size: 50.0,
-            ),
+          cardChild: const Center(
+            child: FaIcon(FontAwesomeIcons.userInjured, size: 34.0),
           ),
         ),
       ),
@@ -1004,16 +1139,15 @@ class _MonitorPageState extends State<MonitorPage> {
           colour: kSecondaryColor,
           onPress: () async {
             if (!_start) {
-              bool selectedValue = await showDialog<bool>(
-                  context: context,
-                  builder: (context) {
-                    StreamController<String> controller =
-                        StreamController<String>.broadcast();
-                    return _generateVentSelection(controller);
-                  });
-              if (selectedValue) {
-                ///setventilator mode
-                print(ventType);
+              final StreamController<String> controller =
+                  StreamController<String>.broadcast();
+              final bool? selectedValue = await showDialog<bool>(
+                context: context,
+                builder: (context) => _generateVentSelection(controller, vent),
+              );
+              await controller.close();
+              if (selectedValue == true && mounted) {
+                setState(() {});
               }
             }
           },
@@ -1021,20 +1155,17 @@ class _MonitorPageState extends State<MonitorPage> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Expanded(
-                child: Center(
-                  child: Text(
-                    'Mode',
-                    style: TextStyle(fontSize: 18.0),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Center(
-                  child: Text(
-                    ventilator == null ? '' : ventilator.getMode(),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 18.0),
+              const Text('Mode', style: TextStyle(fontSize: 16.0)),
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6.0),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      vent.getMode(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 16.0),
+                    ),
                   ),
                 ),
               ),
@@ -1047,16 +1178,15 @@ class _MonitorPageState extends State<MonitorPage> {
           colour: kSecondaryColor,
           onPress: () async {
             if (!_start) {
-              bool selectedValue = await showDialog<bool>(
-                  context: context,
-                  builder: (context) {
-                    StreamController<String> controller =
-                        StreamController<String>.broadcast();
-                    return _generateOptionSelection(controller);
-                  });
-              if (selectedValue) {
-                ///setventilator mode
-                print(patientType);
+              final StreamController<String> controller =
+                  StreamController<String>.broadcast();
+              final bool? selectedValue = await showDialog<bool>(
+                context: context,
+                builder: (context) => _generateOptionSelection(controller, vent),
+              );
+              await controller.close();
+              if (selectedValue == true && mounted) {
+                setState(() {});
               }
             }
           },
@@ -1064,13 +1194,13 @@ class _MonitorPageState extends State<MonitorPage> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Text(
-                'Option',
-                style: TextStyle(fontSize: 18.0),
-              ),
-              Text(
-                ventilator == null ? '' : ventilator.getOption(),
-                style: TextStyle(fontSize: 18.0),
+              const Text('Option', style: TextStyle(fontSize: 16.0)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  vent.getOption(),
+                  style: const TextStyle(fontSize: 16.0),
+                ),
               ),
             ],
           ),
@@ -1078,69 +1208,53 @@ class _MonitorPageState extends State<MonitorPage> {
       ),
       Expanded(
         child: ReusableCard(
-          colour: ventilator == null
-              ? kSecondaryColor
-              : ventilator.isInspHold()
-                  ? Colors.green
-                  : kSecondaryColor,
-          cardChild: Column(
+          colour: vent.isInspHold() ? Colors.green : kSecondaryColor,
+          cardChild: const Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Text(
-                'INSP',
-                style: TextStyle(fontSize: 18.0),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('INSP', style: TextStyle(fontSize: 16.0)),
               ),
-              Text(
-                'HOLD',
-                style: TextStyle(fontSize: 18.0),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('HOLD', style: TextStyle(fontSize: 16.0)),
               ),
             ],
           ),
           onPress: () async {
             if (_start) {
-              bool _inshold = await _showConfirmationDialog(
-                  'Inspiration Hold',
-                  Text(
-                    ventilator.isInspHold()
-                        ? 'Do You Want to Stop Inspiration Hold?'
-                        : 'Do You Want to Start Inspiration Hold?',
-                    style: TextStyle(fontSize: 20.0),
-                  ));
-              if (_inshold) ventilator.switchInspHold();
+              final bool inshold = await _showConfirmationDialog(
+                'Inspiration Hold',
+                Text(
+                  vent.isInspHold()
+                      ? 'Do You Want to Stop Inspiration Hold?'
+                      : 'Do You Want to Start Inspiration Hold?',
+                  style: const TextStyle(fontSize: 20.0),
+                ),
+              );
+              if (inshold) vent.switchInspHold();
             }
           },
         ),
       ),
       Expanded(
-        flex: 1,
         child: ReusableCard(
-          colour: ventilator == null
-              ? kSecondaryColor
-              : ventilator.getConnection()
-                  ? Colors.green
-                  : kSecondaryColor,
+          colour: vent.getConnection() ? Colors.green : kSecondaryColor,
           onPress: () {
-            if (!ventilator.getConnection()) ventilator.reconnectToMachine();
+            if (!vent.getConnection()) vent.reconnectToMachine();
           },
           cardChild: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Expanded(
-                child: Center(
-                  child: Text(
-                    'Duration',
-                    style: TextStyle(fontSize: 18.0),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Center(
-                  child: Text(
-                    ventilator == null ? '' : ventilator.getDuration(),
-                    style: TextStyle(fontSize: 18.0),
-                  ),
+              const Text('Duration', style: TextStyle(fontSize: 16.0)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  vent.getDuration(),
+                  style: const TextStyle(fontSize: 16.0),
                 ),
               ),
             ],
@@ -1148,30 +1262,24 @@ class _MonitorPageState extends State<MonitorPage> {
         ),
       ),
       Expanded(
-        flex: 1,
         child: ReusableCard(
           colour: kSecondaryColor,
           cardChild: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Text(
-                'Status',
-                style: TextStyle(fontSize: 18.0),
-              ),
+              const Text('Status', style: TextStyle(fontSize: 16.0)),
               FaIcon(
-                ventilator == null
+                vent.getBatteryStatus() == 5
                     ? FontAwesomeIcons.plug
-                    : ventilator.getBatteryStatus() == 5
-                        ? FontAwesomeIcons.plug
-                        : ventilator.getBatteryStatus() == 4
-                            ? FontAwesomeIcons.batteryFull
-                            : ventilator.getBatteryStatus() == 3
-                                ? FontAwesomeIcons.batteryThreeQuarters
-                                : ventilator.getBatteryStatus() == 2
-                                    ? FontAwesomeIcons.batteryHalf
-                                    : FontAwesomeIcons.batteryQuarter,
-                size: 30.0,
+                    : vent.getBatteryStatus() == 4
+                        ? FontAwesomeIcons.batteryFull
+                        : vent.getBatteryStatus() == 3
+                            ? FontAwesomeIcons.batteryThreeQuarters
+                            : vent.getBatteryStatus() == 2
+                                ? FontAwesomeIcons.batteryHalf
+                                : FontAwesomeIcons.batteryQuarter,
+                size: 24.0,
               ),
             ],
           ),
@@ -1183,35 +1291,37 @@ class _MonitorPageState extends State<MonitorPage> {
           cardChild: Center(
             child: FaIcon(
               _start
-                  ? FontAwesomeIcons.pauseCircle
-                  : FontAwesomeIcons.playCircle,
-              size: 50.0,
+                  ? FontAwesomeIcons.circlePause
+                  : FontAwesomeIcons.circlePlay,
+              size: 36.0,
             ),
           ),
           onPress: () async {
-            if (ventilator.getCalibrationStatus()) {
-              if (ventilator.getConnection()) {
-                bool flagAnswer = await _showConfirmationDialog(
-                    _start ? 'Pause Ventilation' : 'Start Ventilation',
-                    Text(
-                      _start
-                          ? 'Do You Want to Pause Ventilation?'
-                          : 'Do You Want to Start Ventilation?',
-                      style: TextStyle(fontSize: 20.0),
-                    ));
-                if (flagAnswer)
-                  setState(() {
-                    if (_start) {
-                      ventilator.pauseVenting();
-                      dbHelper
-                          .insertLogData(LogData(log: 'Ventilation :  Paused'));
-                    } else {
-                      ventilator.continueVenting();
-                      dbHelper
-                          .insertLogData(LogData(log: 'Ventilation :  Start'));
-                    }
-                    _start = !_start;
-                  });
+            if (vent.getCalibrationStatus() && vent.getConnection()) {
+              final bool flagAnswer = await _showConfirmationDialog(
+                _start ? 'Pause Ventilation' : 'Start Ventilation',
+                Text(
+                  _start
+                      ? 'Do You Want to Pause Ventilation?'
+                      : 'Do You Want to Start Ventilation?',
+                  style: const TextStyle(fontSize: 20.0),
+                ),
+              );
+              if (flagAnswer) {
+                setState(() {
+                  if (_start) {
+                    vent.pauseVenting();
+                    unawaited(
+                      dbHelper.insertLogData(LogData(log: 'Ventilation :  Paused')),
+                    );
+                  } else {
+                    vent.continueVenting();
+                    unawaited(
+                      dbHelper.insertLogData(LogData(log: 'Ventilation :  Start')),
+                    );
+                  }
+                  _start = !_start;
+                });
               }
             }
           },
@@ -1220,23 +1330,25 @@ class _MonitorPageState extends State<MonitorPage> {
       Expanded(
         child: ReusableCard(
           colour: kSecondaryColor,
-          cardChild: Center(
-            child: FaIcon(
-              FontAwesomeIcons.powerOff,
-              size: 50.0,
-            ),
+          cardChild: const Center(
+            child: FaIcon(FontAwesomeIcons.powerOff, size: 34.0),
           ),
           onPress: () async {
             if (!_start) {
-              bool _exit = await _showConfirmationDialog(
-                  'Stop Monitoring?',
-                  Text(
-                    'Do You Want to Stop Monitoring Machine?',
-                    style: TextStyle(fontSize: 20.0),
-                  ));
-              if (_exit) {
-                await ventilator.connectionStop();
-                SystemNavigator.pop();
+              final bool exit = await _showConfirmationDialog(
+                'Stop Monitoring?',
+                const Text(
+                  'Do You Want to Stop Monitoring Machine?',
+                  style: TextStyle(fontSize: 20.0),
+                ),
+              );
+              if (exit) {
+                await vent.connectionStop();
+                if (!mounted) return;
+                await Navigator.pushReplacementNamed(
+                  context,
+                  PatientDetailsPage.id,
+                );
               }
             }
           },
@@ -1245,11 +1357,42 @@ class _MonitorPageState extends State<MonitorPage> {
     ];
   }
 
-  List<Widget> _generateAlarmButtonSideWay() {
+  Future<void> _editAlarmRange(
+    Ventilator vent,
+    String paramKey,
+    String unit,
+  ) async {
+    final MinMaxData? selectedValue = await _showRangeValuePickerDialogInt(
+      paramKey,
+      MinMaxData(
+        min: vent.getMinAlarmValue(paramKey),
+        max: vent.getMaxAlarmValue(paramKey),
+      ),
+      unit,
+      kSecondaryColor,
+      kAccentColor,
+      false,
+      1,
+    );
+    if (selectedValue != null) {
+      vent.setMinAlarmValue(paramKey, selectedValue.min);
+      vent.setMaxAlarmValue(paramKey, selectedValue.max);
+      unawaited(
+        dbHelper.insertLogData(
+          LogData(
+            log:
+                'Set Alarm Limit : $paramKey between ${selectedValue.min.toStringAsFixed(0)} to ${selectedValue.max.toStringAsFixed(0)}',
+          ),
+        ),
+      );
+    }
+  }
+
+  List<Widget> _generateAlarmButtonSideWay(Ventilator vent) {
     return <Widget>[
       Expanded(
         child: Row(
-          children: [
+          children: <Widget>[
             AlarmBox(
               upperText: 'O2',
               lowerText: 'Supply Down',
@@ -1265,203 +1408,69 @@ class _MonitorPageState extends State<MonitorPage> {
       ),
       Expanded(
         child: Row(
-          children: [
+          children: <Widget>[
             AlarmBox(
               upperText: 'FiO2',
               lowerText: 'High/Low',
               bgColor: _blinkAlarm(fiO2Alarm) ? kAccentColor : kSecondaryColor,
-              onPress: () async {
-                MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-                    Ventilator.stringFiO2,
-                    MinMaxData(
-                        min: ventilator.getMinAlarmValue(Ventilator.stringFiO2),
-                        max:
-                            ventilator.getMaxAlarmValue(Ventilator.stringFiO2)),
-                    '%',
-                    kSecondaryColor,
-                    kAccentColor,
-                    false,
-                    1);
-                ventilator.setMinAlarmValue(
-                    Ventilator.stringFiO2, selectedValue.min);
-                ventilator.setMaxAlarmValue(
-                    Ventilator.stringFiO2, selectedValue.max);
-                dbHelper.insertLogData(LogData(
-                    log: 'Set Alarm Limit : ' +
-                        Ventilator.stringFiO2 +
-                        ' between ' +
-                        selectedValue.min.toStringAsFixed(0) +
-                        ' to ' +
-                        selectedValue.max.toStringAsFixed(0)));
-              },
+              onPress: () => _editAlarmRange(vent, Ventilator.stringFiO2, '%'),
             ),
             AlarmBox(
               upperText: 'MVe',
               lowerText: 'High/Low',
               bgColor: _blinkAlarm(mVeAlarm) ? kAccentColor : kSecondaryColor,
-              onPress: () async {
-                MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-                    Ventilator.stringMinuteVentilation,
-                    MinMaxData(
-                        min: ventilator.getMinAlarmValue(
-                            Ventilator.stringMinuteVentilation),
-                        max: ventilator.getMaxAlarmValue(
-                            Ventilator.stringMinuteVentilation)),
-                    'lpm',
-                    kSecondaryColor,
-                    kAccentColor,
-                    false,
-                    1);
-                ventilator.setMinAlarmValue(
-                    Ventilator.stringMinuteVentilation, selectedValue.min);
-                ventilator.setMaxAlarmValue(
-                    Ventilator.stringMinuteVentilation, selectedValue.max);
-                dbHelper.insertLogData(LogData(
-                    log: 'Set Alarm Limit : ' +
-                        Ventilator.stringMinuteVentilation +
-                        ' between ' +
-                        selectedValue.min.toStringAsFixed(0) +
-                        ' to ' +
-                        selectedValue.max.toStringAsFixed(0)));
-              },
+              onPress: () => _editAlarmRange(
+                vent,
+                Ventilator.stringMinuteVentilation,
+                'lpm',
+              ),
             ),
           ],
         ),
       ),
       Expanded(
         child: Row(
-          children: [
+          children: <Widget>[
             AlarmBox(
               upperText: 'P',
               lowerText: 'High/Low',
               bgColor: _blinkAlarm(pAlarm) ? kAccentColor : kSecondaryColor,
-              onPress: () async {
-                MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-                    Ventilator.stringPressure,
-                    MinMaxData(
-                        min: ventilator
-                            .getMinAlarmValue(Ventilator.stringPressure),
-                        max: ventilator
-                            .getMaxAlarmValue(Ventilator.stringPressure)),
-                    'cmH2O',
-                    kSecondaryColor,
-                    kAccentColor,
-                    false,
-                    1);
-                ventilator.setMinAlarmValue(
-                    Ventilator.stringPressure, selectedValue.min);
-                ventilator.setMaxAlarmValue(
-                    Ventilator.stringPressure, selectedValue.max);
-                dbHelper.insertLogData(LogData(
-                    log: 'Set Alarm Limit : ' +
-                        Ventilator.stringPressure +
-                        ' between ' +
-                        selectedValue.min.toStringAsFixed(0) +
-                        ' to ' +
-                        selectedValue.max.toStringAsFixed(0)));
-              },
+              onPress: () =>
+                  _editAlarmRange(vent, Ventilator.stringPressure, 'cmH2O'),
             ),
             AlarmBox(
               upperText: 'VT',
               lowerText: 'High/Low',
               bgColor: _blinkAlarm(vtEAlarm) ? kAccentColor : kSecondaryColor,
-              onPress: () async {
-                MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-                    Ventilator.stringVTidal,
-                    MinMaxData(
-                        min: ventilator
-                            .getMinAlarmValue(Ventilator.stringVTidal),
-                        max: ventilator
-                            .getMaxAlarmValue(Ventilator.stringVTidal)),
-                    'ml',
-                    kSecondaryColor,
-                    kAccentColor,
-                    false,
-                    1);
-                ventilator.setMinAlarmValue(
-                    Ventilator.stringVTidal, selectedValue.min);
-                ventilator.setMaxAlarmValue(
-                    Ventilator.stringVTidal, selectedValue.max);
-                dbHelper.insertLogData(LogData(
-                    log: 'Set Alarm Limit : ' +
-                        Ventilator.stringVTidal +
-                        ' between ' +
-                        selectedValue.min.toStringAsFixed(0) +
-                        ' to ' +
-                        selectedValue.max.toStringAsFixed(0)));
-              },
+              onPress: () =>
+                  _editAlarmRange(vent, Ventilator.stringVTidal, 'ml'),
             ),
           ],
         ),
       ),
       Expanded(
         child: Row(
-          children: [
+          children: <Widget>[
             AlarmBox(
               upperText: 'HU',
               lowerText: 'High/Low',
               bgColor: _blinkAlarm(hUAlarm) ? kAccentColor : kSecondaryColor,
-              onPress: () async {
-                MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-                    Ventilator.stringHumidifier,
-                    MinMaxData(
-                        min: ventilator
-                            .getMinAlarmValue(Ventilator.stringHumidifier),
-                        max: ventilator
-                            .getMaxAlarmValue(Ventilator.stringHumidifier)),
-                    '%',
-                    kSecondaryColor,
-                    kAccentColor,
-                    false,
-                    1);
-                ventilator.setMinAlarmValue(
-                    Ventilator.stringHumidifier, selectedValue.min);
-                ventilator.setMaxAlarmValue(
-                    Ventilator.stringHumidifier, selectedValue.max);
-                dbHelper.insertLogData(LogData(
-                    log: 'Set Alarm Limit : ' +
-                        Ventilator.stringHumidifier +
-                        ' between ' +
-                        selectedValue.min.toStringAsFixed(0) +
-                        ' to ' +
-                        selectedValue.max.toStringAsFixed(0)));
-              },
+              onPress: () =>
+                  _editAlarmRange(vent, Ventilator.stringHumidifier, '%'),
             ),
             AlarmBox(
               upperText: 'T',
               lowerText: 'High/Low',
               bgColor: _blinkAlarm(tAlarm) ? kAccentColor : kSecondaryColor,
-              onPress: () async {
-                MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-                    Ventilator.stringTemp,
-                    MinMaxData(
-                        min: ventilator.getMinAlarmValue(Ventilator.stringTemp),
-                        max:
-                            ventilator.getMaxAlarmValue(Ventilator.stringTemp)),
-                    '°C',
-                    kSecondaryColor,
-                    kAccentColor,
-                    false,
-                    1);
-                ventilator.setMinAlarmValue(
-                    Ventilator.stringTemp, selectedValue.min);
-                ventilator.setMaxAlarmValue(
-                    Ventilator.stringTemp, selectedValue.max);
-                dbHelper.insertLogData(LogData(
-                    log: 'Set Alarm Limit : ' +
-                        Ventilator.stringTemp +
-                        ' between ' +
-                        selectedValue.min.toStringAsFixed(0) +
-                        ' to ' +
-                        selectedValue.max.toStringAsFixed(0)));
-              },
+              onPress: () =>
+                  _editAlarmRange(vent, Ventilator.stringTemp, '°C'),
             ),
           ],
         ),
       ),
       Expanded(
         child: Row(
-          children: [
+          children: <Widget>[
             AlarmBox(
               upperText: 'UV',
               lowerText: 'Off',
@@ -1477,7 +1486,7 @@ class _MonitorPageState extends State<MonitorPage> {
       ),
       Expanded(
         child: Row(
-          children: [
+          children: <Widget>[
             AlarmBox(
               upperText: 'BAT',
               lowerText: 'Low',
@@ -1489,7 +1498,7 @@ class _MonitorPageState extends State<MonitorPage> {
     ];
   }
 
-  List<Widget> _generateAlarmButton() {
+  List<Widget> _generateAlarmButton(Ventilator vent) {
     return <Widget>[
       AlarmBox(
         upperText: 'O2',
@@ -1505,168 +1514,40 @@ class _MonitorPageState extends State<MonitorPage> {
         upperText: 'FiO2',
         lowerText: 'High/Low',
         bgColor: _blinkAlarm(fiO2Alarm) ? kAccentColor : kSecondaryColor,
-        onPress: () async {
-          MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-              Ventilator.stringFiO2,
-              MinMaxData(
-                  min: ventilator.getMinAlarmValue(Ventilator.stringFiO2),
-                  max: ventilator.getMaxAlarmValue(Ventilator.stringFiO2)),
-              '%',
-              kSecondaryColor,
-              kAccentColor,
-              false,
-              1);
-          ventilator.setMinAlarmValue(Ventilator.stringFiO2, selectedValue.min);
-          ventilator.setMaxAlarmValue(Ventilator.stringFiO2, selectedValue.max);
-          dbHelper.insertLogData(LogData(
-              log: 'Set Alarm Limit : ' +
-                  Ventilator.stringFiO2 +
-                  ' between ' +
-                  selectedValue.min.toStringAsFixed(0) +
-                  ' to ' +
-                  selectedValue.max.toStringAsFixed(0)));
-        },
+        onPress: () => _editAlarmRange(vent, Ventilator.stringFiO2, '%'),
       ),
       AlarmBox(
         upperText: 'MVe',
         lowerText: 'High/Low',
         bgColor: _blinkAlarm(mVeAlarm) ? kAccentColor : kSecondaryColor,
-        onPress: () async {
-          MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-              Ventilator.stringMinuteVentilation,
-              MinMaxData(
-                  min: ventilator
-                      .getMinAlarmValue(Ventilator.stringMinuteVentilation),
-                  max: ventilator
-                      .getMaxAlarmValue(Ventilator.stringMinuteVentilation)),
-              'lpm',
-              kSecondaryColor,
-              kAccentColor,
-              false,
-              1);
-          ventilator.setMinAlarmValue(
-              Ventilator.stringMinuteVentilation, selectedValue.min);
-          ventilator.setMaxAlarmValue(
-              Ventilator.stringMinuteVentilation, selectedValue.max);
-          dbHelper.insertLogData(LogData(
-              log: 'Set Alarm Limit : ' +
-                  Ventilator.stringMinuteVentilation +
-                  ' between ' +
-                  selectedValue.min.toStringAsFixed(0) +
-                  ' to ' +
-                  selectedValue.max.toStringAsFixed(0)));
-        },
+        onPress: () =>
+            _editAlarmRange(vent, Ventilator.stringMinuteVentilation, 'lpm'),
       ),
       AlarmBox(
         upperText: 'P',
         lowerText: 'High/Low',
         bgColor: _blinkAlarm(pAlarm) ? kAccentColor : kSecondaryColor,
-        onPress: () async {
-          MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-              Ventilator.stringPressure,
-              MinMaxData(
-                  min: ventilator.getMinAlarmValue(Ventilator.stringPressure),
-                  max: ventilator.getMaxAlarmValue(Ventilator.stringPressure)),
-              'cmH2O',
-              kSecondaryColor,
-              kAccentColor,
-              false,
-              1);
-          ventilator.setMinAlarmValue(
-              Ventilator.stringPressure, selectedValue.min);
-          ventilator.setMaxAlarmValue(
-              Ventilator.stringPressure, selectedValue.max);
-          dbHelper.insertLogData(LogData(
-              log: 'Set Alarm Limit : ' +
-                  Ventilator.stringPressure +
-                  ' between ' +
-                  selectedValue.min.toStringAsFixed(0) +
-                  ' to ' +
-                  selectedValue.max.toStringAsFixed(0)));
-        },
+        onPress: () =>
+            _editAlarmRange(vent, Ventilator.stringPressure, 'cmH2O'),
       ),
       AlarmBox(
         upperText: 'VT',
         lowerText: 'High/Low',
         bgColor: _blinkAlarm(vtEAlarm) ? kAccentColor : kSecondaryColor,
-        onPress: () async {
-          MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-              Ventilator.stringVTidal,
-              MinMaxData(
-                  min: ventilator.getMinAlarmValue(Ventilator.stringVTidal),
-                  max: ventilator.getMaxAlarmValue(Ventilator.stringVTidal)),
-              'ml',
-              kSecondaryColor,
-              kAccentColor,
-              false,
-              1);
-          ventilator.setMinAlarmValue(
-              Ventilator.stringVTidal, selectedValue.min);
-          ventilator.setMaxAlarmValue(
-              Ventilator.stringVTidal, selectedValue.max);
-          dbHelper.insertLogData(LogData(
-              log: 'Set Alarm Limit : ' +
-                  Ventilator.stringVTidal +
-                  ' between ' +
-                  selectedValue.min.toStringAsFixed(0) +
-                  ' to ' +
-                  selectedValue.max.toStringAsFixed(0)));
-        },
+        onPress: () => _editAlarmRange(vent, Ventilator.stringVTidal, 'ml'),
       ),
       AlarmBox(
         upperText: 'HU',
         lowerText: 'High/Low',
         bgColor: _blinkAlarm(hUAlarm) ? kAccentColor : kSecondaryColor,
-        onPress: () async {
-          MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-              Ventilator.stringHumidifier,
-              MinMaxData(
-                  min: ventilator.getMinAlarmValue(Ventilator.stringHumidifier),
-                  max:
-                      ventilator.getMaxAlarmValue(Ventilator.stringHumidifier)),
-              '%',
-              kSecondaryColor,
-              kAccentColor,
-              false,
-              1);
-          ventilator.setMinAlarmValue(
-              Ventilator.stringHumidifier, selectedValue.min);
-          ventilator.setMaxAlarmValue(
-              Ventilator.stringHumidifier, selectedValue.max);
-          dbHelper.insertLogData(LogData(
-              log: 'Set Alarm Limit : ' +
-                  Ventilator.stringHumidifier +
-                  ' between ' +
-                  selectedValue.min.toStringAsFixed(0) +
-                  ' to ' +
-                  selectedValue.max.toStringAsFixed(0)));
-        },
+        onPress: () =>
+            _editAlarmRange(vent, Ventilator.stringHumidifier, '%'),
       ),
       AlarmBox(
         upperText: 'T',
         lowerText: 'High/Low',
         bgColor: _blinkAlarm(tAlarm) ? kAccentColor : kSecondaryColor,
-        onPress: () async {
-          MinMaxData selectedValue = await _showRangeValuePickerDialogInt(
-              Ventilator.stringTemp,
-              MinMaxData(
-                  min: ventilator.getMinAlarmValue(Ventilator.stringTemp),
-                  max: ventilator.getMaxAlarmValue(Ventilator.stringTemp)),
-              '°C',
-              kSecondaryColor,
-              kAccentColor,
-              false,
-              1);
-          ventilator.setMinAlarmValue(Ventilator.stringTemp, selectedValue.min);
-          ventilator.setMaxAlarmValue(Ventilator.stringTemp, selectedValue.max);
-          dbHelper.insertLogData(LogData(
-              log: 'Set Alarm Limit : ' +
-                  Ventilator.stringTemp +
-                  ' between ' +
-                  selectedValue.min.toStringAsFixed(0) +
-                  ' to ' +
-                  selectedValue.max.toStringAsFixed(0)));
-        },
+        onPress: () => _editAlarmRange(vent, Ventilator.stringTemp, '°C'),
       ),
       AlarmBox(
         upperText: 'UV',
@@ -1686,27 +1567,15 @@ class _MonitorPageState extends State<MonitorPage> {
     ];
   }
 
-  String _generateLungMovement(double value) {
-    int vt = ventilator == null ? 100 : ventilator.getIdealVT();
-    double rangeVT = vt / 8;
-    double currentVT = value;
-    double indexImageValue = currentVT / rangeVT;
-    String path = '';
-
-    indexImage = 10 + indexImageValue.toInt();
-
-    if (indexImage > 19) {
-      indexImage = 19;
-    }
-    if (indexImage < 13) {
-      indexImage = 13;
-    }
-
-    path = 'images/' + indexImage.toString() + '.png';
-    return path;
+  String _generateLungMovement(Ventilator vent, double value) {
+    final int vt = vent.getIdealVT();
+    final double rangeVT = vt > 0 ? vt / 8 : 50;
+    final double indexImageValue = value / rangeVT;
+    indexImage = (10 + indexImageValue.toInt()).clamp(13, 19);
+    return 'images/$indexImage.png';
   }
 
-  List<Widget> _generateControlDB() {
+  List<Widget> _generateControlDB(Ventilator vent) {
     return <Widget>[
       Expanded(
         child: Row(
@@ -1718,96 +1587,27 @@ class _MonitorPageState extends State<MonitorPage> {
                 cardChild: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: <Widget>[
-                    FaIcon(
-                      FontAwesomeIcons.searchPlus,
-                      size: 40.0,
-                    ),
-                    Text(
-                      InfoPage.iLength * 2 == 600 || InfoPage.iLength == 600
-                          ? '1 Minute'
-                          : ((InfoPage.iLength * 2) / 5).toStringAsFixed(0) +
-                              ' seconds',
-                      style: TextStyle(fontSize: 20.0),
-                    ),
-                  ],
-                ),
-                onPress: () {
-                  if (InfoPage.iLength >= 300)
-                    InfoPage.iLength = 600;
-                  else
-                    InfoPage.iLength = InfoPage.iLength * 2;
-
-                  ventilator.setUPDBData();
-                },
-              ),
-            ),
-            Expanded(
-              child: ReusableCard(
-                colour: kSecondaryColor,
-                cardChild: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    FaIcon(
-                      FontAwesomeIcons.searchMinus,
-                      size: 40.0,
-                    ),
-                    Text(
-                      InfoPage.iLength == 75 || InfoPage.iLength / 2 == 75
-                          ? '15 seconds'
-                          : (InfoPage.iLength / 2 / 5).toStringAsFixed(0) +
-                              ' seconds',
-                      style: TextStyle(fontSize: 20.0),
+                    const FaIcon(FontAwesomeIcons.magnifyingGlassPlus, size: 32.0),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        InfoPage.iLength * 2 == 600 || InfoPage.iLength == 600
+                            ? '1 Minute'
+                            : '${((InfoPage.iLength * 2) / 5).toStringAsFixed(0)} seconds',
+                        style: const TextStyle(fontSize: 18.0),
+                      ),
                     ),
                   ],
                 ),
                 onPress: () {
-                  InfoPage.iLength = (InfoPage.iLength ~/ 2);
-
-                  if (InfoPage.iLength <= kDataWidth)
-                    InfoPage.iLength = kDataWidth;
-                  dbIndex = 0;
-                  ventilator.setUPDBData();
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-      Expanded(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Expanded(
-              child: ReusableCard(
-                colour: kSecondaryColor,
-                cardChild: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    FaIcon(
-                      FontAwesomeIcons.fastBackward,
-                      size: 40.0,
-                    ),
-                    Text(
-                      'Previous',
-                      style: TextStyle(fontSize: 20.0),
-                    ),
-                  ],
-                ),
-                onPress: () {
-                  if (InfoPage.iStart + InfoPage.iLength == 600) {
-                    if (InfoDS.linfoDS.length == 600) {
-                      InfoPage.iStartDB += 600;
-                      getLogGraph();
-                      InfoPage.iStart = 0;
-                      dbIndex = InfoPage.iLength - 1;
+                  setState(() {
+                    if (InfoPage.iLength >= 300) {
+                      InfoPage.iLength = 600;
+                    } else {
+                      InfoPage.iLength = InfoPage.iLength * 2;
                     }
-                  } else {
-                    if (InfoPage.iStart + InfoPage.iLength <
-                        InfoDS.linfoDS.length)
-                      InfoPage.iStart += InfoPage.iLength;
-                  }
-
-                  ventilator.setUPDBData();
+                    vent.setUPDBData();
+                  });
                 },
               ),
             ),
@@ -1817,28 +1617,93 @@ class _MonitorPageState extends State<MonitorPage> {
                 cardChild: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: <Widget>[
-                    FaIcon(
-                      FontAwesomeIcons.fastForward,
-                      size: 40.0,
-                    ),
-                    Text(
-                      'Next',
-                      style: TextStyle(fontSize: 20.0),
+                    const FaIcon(FontAwesomeIcons.magnifyingGlassMinus, size: 32.0),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        InfoPage.iLength == 75 || InfoPage.iLength / 2 == 75
+                            ? '15 seconds'
+                            : '${(InfoPage.iLength / 2 / 5).toStringAsFixed(0)} seconds',
+                        style: const TextStyle(fontSize: 18.0),
+                      ),
                     ),
                   ],
                 ),
                 onPress: () {
-                  if (InfoPage.iStart == 0) {
-                    if (InfoPage.iStartDB != 0) {
-                      InfoPage.iStartDB -= 600;
-                      getLogGraph();
-                      InfoPage.iStart = 600 - InfoPage.iLength;
+                  setState(() {
+                    InfoPage.iLength = (InfoPage.iLength ~/ 2);
+                    if (InfoPage.iLength <= kDataWidth) {
+                      InfoPage.iLength = kDataWidth;
                     }
-                  } else {
-                    InfoPage.iStart -= InfoPage.iLength;
                     dbIndex = 0;
-                  }
-                  ventilator.setUPDBData();
+                    vent.setUPDBData();
+                  });
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      Expanded(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              child: ReusableCard(
+                colour: kSecondaryColor,
+                cardChild: const Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: <Widget>[
+                    FaIcon(FontAwesomeIcons.backwardFast, size: 32.0),
+                    Text('Previous', style: TextStyle(fontSize: 18.0)),
+                  ],
+                ),
+                onPress: () {
+                  setState(() {
+                    if (InfoPage.iStart + InfoPage.iLength == 600) {
+                      if (InfoDS.linfoDS.length == 600) {
+                        InfoPage.iStartDB += 600;
+                        getLogGraph();
+                        InfoPage.iStart = 0;
+                        dbIndex = InfoPage.iLength - 1;
+                      }
+                    } else {
+                      if (InfoPage.iStart + InfoPage.iLength <
+                          InfoDS.linfoDS.length) {
+                        InfoPage.iStart += InfoPage.iLength;
+                      }
+                    }
+                    vent.setUPDBData();
+                  });
+                },
+              ),
+            ),
+            Expanded(
+              child: ReusableCard(
+                colour: kSecondaryColor,
+                cardChild: const Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: <Widget>[
+                    FaIcon(FontAwesomeIcons.forwardFast, size: 32.0),
+                    Text('Next', style: TextStyle(fontSize: 18.0)),
+                  ],
+                ),
+                onPress: () {
+                  setState(() {
+                    if (InfoPage.iStart == 0) {
+                      if (InfoPage.iStartDB != 0) {
+                        InfoPage.iStartDB =
+                            (InfoPage.iStartDB - 600).clamp(0, 1000000);
+                        getLogGraph();
+                        InfoPage.iStart = 600 - InfoPage.iLength;
+                      }
+                    } else {
+                      InfoPage.iStart =
+                          (InfoPage.iStart - InfoPage.iLength).clamp(0, 1000000);
+                      dbIndex = 0;
+                    }
+                    vent.setUPDBData();
+                  });
                 },
               ),
             ),
@@ -1855,14 +1720,17 @@ class _MonitorPageState extends State<MonitorPage> {
                 cardChild: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: <Widget>[
-                    FaIcon(
-                      FontAwesomeIcons.clock,
-                      size: 40.0,
-                    ),
-                    Text(
-                      ventilator.getCreatedDS(dbIndex),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 20.0),
+                    const FaIcon(FontAwesomeIcons.clock, size: 30.0),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          vent.getCreatedDS(dbIndex),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 14.0),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1871,17 +1739,11 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kAccentColor,
-                cardChild: Column(
+                cardChild: const Column(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: <Widget>[
-                    FaIcon(
-                      FontAwesomeIcons.undoAlt,
-                      size: 40.0,
-                    ),
-                    Text(
-                      'Return',
-                      style: TextStyle(fontSize: 20.0),
-                    ),
+                    FaIcon(FontAwesomeIcons.rotateLeft, size: 30.0),
+                    Text('Return', style: TextStyle(fontSize: 18.0)),
                   ],
                 ),
                 onPress: () {
@@ -1893,14 +1755,14 @@ class _MonitorPageState extends State<MonitorPage> {
             ),
           ],
         ),
-      )
+      ),
     ];
   }
 
-  List<Widget> _generateLung() {
+  List<Widget> _generateLung(Ventilator vent) {
     return <Widget>[
       Visibility(
-        visible: _selectedLoop == 'none' ? true : false,
+        visible: _selectedLoop == 'none',
         child: Expanded(
           flex: 5,
           child: GestureDetector(
@@ -1913,29 +1775,26 @@ class _MonitorPageState extends State<MonitorPage> {
               children: <Widget>[
                 Expanded(
                   flex: 3,
-                  child: Container(
-                    child: Image.asset(_generateLungMovement(ventilator == null
-                        ? 0
-                        : ventilator.getCurrentVolume())),
+                  child: Image.asset(
+                    _generateLungMovement(vent, vent.getCurrentVolume()),
                   ),
                 ),
                 Expanded(
                   flex: 1,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: <Widget>[
-                      Text(
-                        'VT/ml',
-                        style: TextStyle(fontSize: 50.0),
-                      ),
-                      Text(
-                        ventilator == null
-                            ? ''
-                            : ventilator.getCurrentVTi().toInt().toString(),
-                        style: TextStyle(fontSize: 80.0),
-                      ),
-                    ],
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: <Widget>[
+                        const Text('VT/ml', style: TextStyle(fontSize: 40.0)),
+                        const SizedBox(width: 16.0),
+                        Text(
+                          vent.getCurrentVTi().toInt().toString(),
+                          style: const TextStyle(fontSize: 64.0),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -1944,7 +1803,7 @@ class _MonitorPageState extends State<MonitorPage> {
         ),
       ),
       Visibility(
-        visible: _selectedLoop == 'vf' ? true : false,
+        visible: _selectedLoop == 'vf',
         child: Expanded(
           flex: 5,
           child: GestureDetector(
@@ -1956,31 +1815,28 @@ class _MonitorPageState extends State<MonitorPage> {
             child: Column(
               children: <Widget>[
                 Expanded(
-                    flex: 3,
-                    child: SimpleGraph(
-                      minY: ventilator == null ? 0 : ventilator.getMinVTidal(),
-                      maxY:
-                          ventilator == null ? 100 : ventilator.getMaxVTidal(),
-                      minX: ventilator == null ? 0 : ventilator.getMinFlow(),
-                      maxX: ventilator == null ? 100 : ventilator.getMaxFlow(),
-                      totalSegmentY: kLineSegment,
-                      dataSet: ventilator == null
-                          ? List()
-                          : ventilator.getVolumeFlowDataSet(),
-                      backgroundColor: kPrimaryColor,
-                      lineColor: Colors.orangeAccent,
-                      segmentYColor: Colors.white,
-                    )),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: <Widget>[
-                      Text(
+                  flex: 3,
+                  child: SimpleGraph(
+                    minY: vent.getMinVTidal(),
+                    maxY: vent.getMaxVTidal(),
+                    minX: vent.getMinFlow(),
+                    maxX: vent.getMaxFlow(),
+                    totalSegmentY: kLineSegment,
+                    dataSet: vent.getVolumeFlowDataSet(),
+                    backgroundColor: kPrimaryColor,
+                    lineColor: Colors.orangeAccent,
+                    segmentYColor: Colors.white,
+                  ),
+                ),
+                const Expanded(
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
                         'Volume VS Flow',
-                        style: TextStyle(fontSize: 30.0),
-                      )
-                    ],
+                        style: TextStyle(fontSize: 26.0),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -1989,7 +1845,7 @@ class _MonitorPageState extends State<MonitorPage> {
         ),
       ),
       Visibility(
-        visible: _selectedLoop == 'pf' ? true : false,
+        visible: _selectedLoop == 'pf',
         child: Expanded(
           flex: 5,
           child: GestureDetector(
@@ -2001,30 +1857,28 @@ class _MonitorPageState extends State<MonitorPage> {
             child: Column(
               children: <Widget>[
                 Expanded(
-                    flex: 3,
-                    child: SimpleGraph(
-                      minY: ventilator == null ? 0 : ventilator.getMinPaw(),
-                      maxY: ventilator == null ? 100 : ventilator.getMaxPaw(),
-                      minX: ventilator == null ? 0 : ventilator.getMinFlow(),
-                      maxX: ventilator == null ? 100 : ventilator.getMaxFlow(),
-                      totalSegmentY: kLineSegment,
-                      dataSet: ventilator == null
-                          ? List()
-                          : ventilator.getPressureFlowDataSet(),
-                      backgroundColor: kPrimaryColor,
-                      lineColor: Colors.greenAccent,
-                      segmentYColor: Colors.white,
-                    )),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: <Widget>[
-                      Text(
+                  flex: 3,
+                  child: SimpleGraph(
+                    minY: vent.getMinPaw(),
+                    maxY: vent.getMaxPaw(),
+                    minX: vent.getMinFlow(),
+                    maxX: vent.getMaxFlow(),
+                    totalSegmentY: kLineSegment,
+                    dataSet: vent.getPressureFlowDataSet(),
+                    backgroundColor: kPrimaryColor,
+                    lineColor: Colors.greenAccent,
+                    segmentYColor: Colors.white,
+                  ),
+                ),
+                const Expanded(
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
                         'Pressure VS Flow',
-                        style: TextStyle(fontSize: 30.0),
-                      )
-                    ],
+                        style: TextStyle(fontSize: 26.0),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -2033,7 +1887,7 @@ class _MonitorPageState extends State<MonitorPage> {
         ),
       ),
       Visibility(
-        visible: _selectedLoop == 'pv' ? true : false,
+        visible: _selectedLoop == 'pv',
         child: Expanded(
           flex: 5,
           child: GestureDetector(
@@ -2045,31 +1899,28 @@ class _MonitorPageState extends State<MonitorPage> {
             child: Column(
               children: <Widget>[
                 Expanded(
-                    flex: 3,
-                    child: SimpleGraph(
-                      minY: ventilator == null ? 0 : ventilator.getMinPaw(),
-                      maxY: ventilator == null ? 100 : ventilator.getMaxPaw(),
-                      minX: ventilator == null ? 0 : ventilator.getMinVTidal(),
-                      maxX:
-                          ventilator == null ? 100 : ventilator.getMaxVTidal(),
-                      totalSegmentY: kLineSegment,
-                      dataSet: ventilator == null
-                          ? List()
-                          : ventilator.getPressureVolumeDataSet(),
-                      backgroundColor: kPrimaryColor,
-                      lineColor: Colors.yellowAccent,
-                      segmentYColor: Colors.white,
-                    )),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: <Widget>[
-                      Text(
+                  flex: 3,
+                  child: SimpleGraph(
+                    minY: vent.getMinPaw(),
+                    maxY: vent.getMaxPaw(),
+                    minX: vent.getMinVTidal(),
+                    maxX: vent.getMaxVTidal(),
+                    totalSegmentY: kLineSegment,
+                    dataSet: vent.getPressureVolumeDataSet(),
+                    backgroundColor: kPrimaryColor,
+                    lineColor: Colors.yellowAccent,
+                    segmentYColor: Colors.white,
+                  ),
+                ),
+                const Expanded(
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
                         'Pressure VS Volume',
-                        style: TextStyle(fontSize: 30.0),
-                      )
-                    ],
+                        style: TextStyle(fontSize: 26.0),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -2080,27 +1931,31 @@ class _MonitorPageState extends State<MonitorPage> {
       Expanded(
         flex: 2,
         child: Row(
-          children: [
+          children: <Widget>[
             InfoBox(
-              value: ventilator.getSPO2Value().toDouble(),
+              value: vent.getSPO2Value().toDouble(),
               upperText: 'SPO2',
               lowerText: '%',
               bgColor: kSecondaryColor,
               isInteger: true,
               onPress: () {
-                if (_showETCO2Graph) _showETCO2Graph = false;
-                _showSPO2Graph = !_showSPO2Graph;
+                setState(() {
+                  if (_showETCO2Graph) _showETCO2Graph = false;
+                  _showSPO2Graph = !_showSPO2Graph;
+                });
               },
             ),
             InfoBox(
-              value: ventilator.getETCO2Value().toDouble(),
+              value: vent.getETCO2Value().toDouble(),
               upperText: 'ETCO2',
               lowerText: 'mmHg',
               bgColor: kSecondaryColor,
               isInteger: true,
               onPress: () {
-                if (_showSPO2Graph) _showSPO2Graph = false;
-                _showETCO2Graph = !_showETCO2Graph;
+                setState(() {
+                  if (_showSPO2Graph) _showSPO2Graph = false;
+                  _showETCO2Graph = !_showETCO2Graph;
+                });
               },
             ),
           ],
@@ -2111,31 +1966,29 @@ class _MonitorPageState extends State<MonitorPage> {
         child: Row(
           children: <Widget>[
             Expanded(
-              flex: 1,
               child: ReusableCard(
-                onPress: () async {
-                  if (_showETCO2Graph) _showETCO2Graph = false;
-                  if (_showSPO2Graph) _showSPO2Graph = false;
-                  InfoPage.iLength = kDataWidth;
-                  InfoPage.iStartDB = 0;
-                  InfoPage.iStart = 0;
-                  InfoPage.startDate = DateTime.now().toString();
-                  dbIndex = InfoPage.iLength - 1;
-                  getLogGraph();
-                  _infGrph = !_infGrph;
+                onPress: () {
+                  setState(() {
+                    if (_showETCO2Graph) _showETCO2Graph = false;
+                    if (_showSPO2Graph) _showSPO2Graph = false;
+                    InfoPage.iLength = kDataWidth;
+                    InfoPage.iStartDB = 0;
+                    InfoPage.iStart = 0;
+                    InfoPage.startDate = DateTime.now().toIso8601String();
+                    dbIndex = InfoPage.iLength - 1;
+                    getLogGraph();
+                    _infGrph = !_infGrph;
+                  });
                 },
                 colour: kSecondaryColor,
-                cardChild: Column(
+                cardChild: const Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
-                    FaIcon(
-                      FontAwesomeIcons.chartLine,
-                      size: 30.0,
-                    ),
-                    Text(
-                      'Trend',
-                      style: TextStyle(fontSize: 20.0),
+                    FaIcon(FontAwesomeIcons.chartLine, size: 26.0),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Trend', style: TextStyle(fontSize: 18.0)),
                     ),
                   ],
                 ),
@@ -2145,34 +1998,32 @@ class _MonitorPageState extends State<MonitorPage> {
               child: ReusableCard(
                 colour: kSecondaryColor,
                 onPress: () {
-                  _showInfo = true;
+                  setState(() {
+                    _showInfo = true;
+                  });
                 },
                 cardChild: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
-                    Expanded(
-                      child: Center(
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
                         child: Text(
-                          ventilator == null
-                              ? ''
-                              : 'Cycle : ' +
-                                  ventilator.getCycleTime().toStringAsFixed(2),
-                          style: TextStyle(fontSize: 20.0),
+                          'Cycle : ${vent.getCycleTime().toStringAsFixed(2)}',
+                          style: const TextStyle(fontSize: 16.0),
                           textAlign: TextAlign.center,
                         ),
                       ),
                     ),
-                    Expanded(
-                      child: Text(
-                        ventilator == null
-                            ? ''
-                            : 'I : ' +
-                                ventilator.getResInTime().toStringAsFixed(2) +
-                                '\nE : ' +
-                                ventilator.getResOutTime().toStringAsFixed(2),
-                        style: TextStyle(fontSize: 18.0),
-                        textAlign: TextAlign.center,
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'I : ${vent.getResInTime().toStringAsFixed(2)}\nE : ${vent.getResOutTime().toStringAsFixed(2)}',
+                          style: const TextStyle(fontSize: 15.0),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
                   ],
@@ -2180,27 +2031,25 @@ class _MonitorPageState extends State<MonitorPage> {
               ),
             ),
             Expanded(
-              flex: 1,
               child: ReusableCard(
-                onPress: () async {
-                  getLogCount();
-                  LogPage.iStart = 0;
-                  LogPage.iLength = 50;
-                  getLog();
-                  _showLog = true;
+                onPress: () {
+                  setState(() {
+                    getLogCount();
+                    LogPage.iStart = 0;
+                    LogPage.iLength = 50;
+                    getLog();
+                    _showLog = true;
+                  });
                 },
                 colour: kSecondaryColor,
-                cardChild: Column(
+                cardChild: const Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
-                    FaIcon(
-                      FontAwesomeIcons.list,
-                      size: 30.0,
-                    ),
-                    Text(
-                      'Log',
-                      style: TextStyle(fontSize: 20.0),
+                    FaIcon(FontAwesomeIcons.list, size: 26.0),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Log', style: TextStyle(fontSize: 18.0)),
                     ),
                   ],
                 ),
@@ -2212,67 +2061,67 @@ class _MonitorPageState extends State<MonitorPage> {
     ];
   }
 
-  List<Widget> _generateInformationBlock() {
+  List<Widget> _generateInformationBlock(Ventilator vent) {
     return <Widget>[
       Expanded(
         flex: 3,
         child: Column(
-          children: [
+          children: <Widget>[
             Expanded(
               flex: 2,
               child: Row(
-                children: [
+                children: <Widget>[
                   InfoBox(
-                    value: ventilator.getPPeakValue().toDouble(),
+                    value: vent.getPPeakValue().toDouble(),
                     upperText: 'PPEAK',
                     lowerText: 'cmH2O',
                     bgColor: kSecondaryColor,
                     isInteger: true,
                   ),
                   InfoBox(
-                    value: ventilator.getCurrentVTe().toDouble(),
+                    value: vent.getCurrentVTe(),
                     upperText: 'VTe',
                     lowerText: 'ml',
                     bgColor: kSecondaryColor,
                     isInteger: true,
                   ),
                   InfoBox(
-                    value: ventilator.getCurrentVTi().toDouble(),
+                    value: vent.getCurrentVTi(),
                     upperText: 'VTi',
                     lowerText: 'ml',
                     bgColor: kSecondaryColor,
                     isInteger: true,
                   ),
                   InfoBox(
-                    value: ventilator.getCurrentMve().toDouble(),
+                    value: vent.getCurrentMve(),
                     upperText: 'MVe',
                     lowerText: 'l/m',
                     bgColor: kSecondaryColor,
                     isInteger: false,
-                  )
+                  ),
                 ],
               ),
             ),
             Expanded(
               flex: 2,
               child: Row(
-                children: [
+                children: <Widget>[
                   InfoBox(
-                    value: ventilator.getPeepValue().toDouble(),
+                    value: vent.getPeepValue().toDouble(),
                     upperText: 'PEEP',
                     lowerText: 'cmH2O',
                     bgColor: kSecondaryColor,
                     isInteger: true,
                   ),
                   InfoBox(
-                    value: ventilator.getFlowInsp().toDouble(),
+                    value: vent.getFlowInsp(),
                     upperText: 'Flow Insp',
                     lowerText: 'lpm',
                     bgColor: kSecondaryColor,
                     isInteger: false,
                   ),
                   InfoBox(
-                    value: ventilator.getFlowExp().toDouble(),
+                    value: vent.getFlowExp(),
                     upperText: 'Flow Resp',
                     lowerText: 'lpm',
                     bgColor: kSecondaryColor,
@@ -2281,33 +2130,29 @@ class _MonitorPageState extends State<MonitorPage> {
                   InfoBox(
                     value: ventType != Ventilator.modeCMV &&
                             ventType != Ventilator.modePCMV
-                        ? ventilator.getResOutTime() > ventilator.getResInTime()
-                            ? double.parse((ventilator.getResOutTime() /
-                                    ventilator.getResInTime())
-                                .toStringAsFixed(1))
-                            : double.parse((ventilator.getResInTime() /
-                                    ventilator.getResOutTime())
-                                .toStringAsFixed(1))
-                        : ventilator.getIERatioValue(),
+                        ? (vent.getResOutTime() > vent.getResInTime()
+                            ? double.parse(
+                                (vent.getResOutTime() / vent.getResInTime())
+                                    .toStringAsFixed(1),
+                              )
+                            : double.parse(
+                                (vent.getResInTime() / vent.getResOutTime())
+                                    .toStringAsFixed(1),
+                              ))
+                        : vent.getIERatioValue(),
                     upperText: 'I/E Ratio',
                     lowerText: ventType != Ventilator.modeCMV &&
                             ventType != Ventilator.modePCMV
-                        ? ventilator.getResOutTime() > ventilator.getResInTime()
+                        ? (vent.getResOutTime() > vent.getResInTime()
                             ? '1 / '
-                            : ' / 1'
-                        : ventilator.isReverseIE()
-                            ? ' / 1'
-                            : '1 / ',
+                            : ' / 1')
+                        : (vent.isReverseIE() ? ' / 1' : '1 / '),
                     bgColor: kSecondaryColor,
                     isInteger: false,
                     frontUnit: ventType != Ventilator.modeCMV &&
                             ventType != Ventilator.modePCMV
-                        ? ventilator.getResOutTime() > ventilator.getResInTime()
-                            ? true
-                            : false
-                        : ventilator.isReverseIE()
-                            ? false
-                            : true,
+                        ? vent.getResOutTime() > vent.getResInTime()
+                        : !vent.isReverseIE(),
                   ),
                 ],
               ),
@@ -2315,23 +2160,23 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               flex: 2,
               child: Row(
-                children: [
+                children: <Widget>[
                   InfoBox(
-                    value: ventilator.getFlowTotal(),
+                    value: vent.getFlowTotal(),
                     upperText: 'Flow Total',
                     lowerText: 'lpm',
                     bgColor: kSecondaryColor,
                     isInteger: false,
                   ),
                   InfoBox(
-                    value: ventilator.getAutoPeep().toDouble(),
+                    value: vent.getAutoPeep().toDouble(),
                     upperText: 'Auto Peep',
                     lowerText: 'cmH2O',
                     bgColor: kSecondaryColor,
                     isInteger: true,
                   ),
                   InfoBox(
-                    value: ventilator.getvtIBW(),
+                    value: vent.getvtIBW(),
                     upperText: 'VT/IBW',
                     lowerText: 'ml/kg',
                     bgColor: kSecondaryColor,
@@ -2340,24 +2185,17 @@ class _MonitorPageState extends State<MonitorPage> {
                   Expanded(
                     child: ReusableCard(
                       colour: kAccentColor,
-                      cardChild: Column(
+                      cardChild: const Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: <Widget>[
-                          FaIcon(
-                            FontAwesomeIcons.undoAlt,
-                            size: 40.0,
-                          ),
-                          SizedBox(
-                            width: 10.0,
-                          ),
-                          Text(
-                            'Return',
-                            style: TextStyle(fontSize: 20.0),
-                          ),
+                          FaIcon(FontAwesomeIcons.rotateLeft, size: 32.0),
+                          Text('Return', style: TextStyle(fontSize: 18.0)),
                         ],
                       ),
                       onPress: () {
-                        _showInfo = false;
+                        setState(() {
+                          _showInfo = false;
+                        });
                       },
                     ),
                   ),
@@ -2369,131 +2207,13 @@ class _MonitorPageState extends State<MonitorPage> {
       ),
       Expanded(
         child: Column(
-          children: _generateAlarmButtonSideWay(),
+          children: _generateAlarmButtonSideWay(vent),
         ),
       ),
     ];
   }
 
-  List<Widget> _generateLogInfo() {
-    if (_lInfo.length != 0) {
-      return <Widget>[
-        Expanded(
-          flex: 5,
-          child: Column(
-            children: <Widget>[
-              Expanded(
-                flex: 1,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        child: Text(
-                          'Machine Log',
-                          style: TextStyle(fontSize: 30.0),
-                          textAlign: TextAlign.left,
-                        ),
-                        padding: EdgeInsets.only(left: 10.0),
-                      ),
-                    ),
-                    Expanded(
-                      child: Center(
-                        child: Text(
-                          'Usage Time : ' + ventilator.getDBDurationString(),
-                          style: TextStyle(fontSize: 30.0),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Divider(),
-              Expanded(flex: 7, child: LogList(_lInfo)),
-            ],
-          ),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(
-                child: ReusableCard(
-                  colour: kSecondaryColor,
-                  cardChild: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: <Widget>[
-                      FaIcon(
-                        FontAwesomeIcons.fastForward,
-                        size: 40.0,
-                      ),
-                      Text(
-                        'Next',
-                        style: TextStyle(fontSize: 20.0),
-                      ),
-                    ],
-                  ),
-                  onPress: () {
-                    if (LogPage.iStart != 0)
-                      LogPage.iStart = LogPage.iStart - LogPage.iLength;
-                    getLog();
-                  },
-                ),
-              ),
-              Expanded(
-                child: ReusableCard(
-                  colour: kSecondaryColor,
-                  cardChild: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: <Widget>[
-                      FaIcon(
-                        FontAwesomeIcons.fastBackward,
-                        size: 40.0,
-                      ),
-                      Text(
-                        'Previous',
-                        style: TextStyle(fontSize: 20.0),
-                      ),
-                    ],
-                  ),
-                  onPress: () {
-                    getLogCount();
-                    if (LogPage.iStart + LogPage.iLength <=
-                        LogPage.iTotalData) {
-                      LogPage.iLength = 50;
-                      LogPage.iStart = LogPage.iStart + LogPage.iLength;
-
-                      getLog();
-                    }
-                  },
-                ),
-              ),
-              Expanded(
-                child: ReusableCard(
-                  colour: kAccentColor,
-                  cardChild: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: <Widget>[
-                      FaIcon(
-                        FontAwesomeIcons.undoAlt,
-                        size: 40.0,
-                      ),
-                      Text(
-                        'Return',
-                        style: TextStyle(fontSize: 20.0),
-                      ),
-                    ],
-                  ),
-                  onPress: () {
-                    _showLog = false;
-                  },
-                ),
-              ),
-            ],
-          ),
-        )
-      ];
-    }
+  List<Widget> _generateLogInfo(Ventilator vent) {
     return <Widget>[
       Expanded(
         flex: 5,
@@ -2501,18 +2221,43 @@ class _MonitorPageState extends State<MonitorPage> {
           children: <Widget>[
             Expanded(
               flex: 1,
-              child: Center(
-                child: Text(
-                  'Machine Log',
-                  style: TextStyle(fontSize: 30.0),
-                  textAlign: TextAlign.center,
-                ),
+              child: Row(
+                children: <Widget>[
+                  const Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(left: 10.0),
+                      child: FittedBox(
+                        alignment: Alignment.centerLeft,
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Machine Log',
+                          style: TextStyle(fontSize: 28.0),
+                          textAlign: TextAlign.left,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Usage Time : ${vent.getDBDurationString()}',
+                          style: const TextStyle(fontSize: 26.0),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            Divider(),
+            const Divider(),
             Expanded(
               flex: 7,
-              child: Center(child: CircularProgressIndicator()),
+              child: _lInfo.isNotEmpty
+                  ? LogList(_lInfo)
+                  : const Center(child: Text('No log entries yet')),
             ),
           ],
         ),
@@ -2524,22 +2269,18 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: Column(
+                cardChild: const Column(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: <Widget>[
-                    FaIcon(
-                      FontAwesomeIcons.fastForward,
-                      size: 40.0,
-                    ),
-                    Text(
-                      'Next',
-                      style: TextStyle(fontSize: 20.0),
-                    ),
+                    FaIcon(FontAwesomeIcons.forwardFast, size: 32.0),
+                    Text('Next', style: TextStyle(fontSize: 18.0)),
                   ],
                 ),
                 onPress: () {
-                  if (LogPage.iStart != 0)
-                    LogPage.iStart = LogPage.iStart - LogPage.iLength;
+                  if (LogPage.iStart != 0) {
+                    LogPage.iStart =
+                        (LogPage.iStart - LogPage.iLength).clamp(0, 1000000);
+                  }
                   getLog();
                 },
               ),
@@ -2547,25 +2288,18 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: Column(
+                cardChild: const Column(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: <Widget>[
-                    FaIcon(
-                      FontAwesomeIcons.fastBackward,
-                      size: 40.0,
-                    ),
-                    Text(
-                      'Previous',
-                      style: TextStyle(fontSize: 20.0),
-                    ),
+                    FaIcon(FontAwesomeIcons.backwardFast, size: 32.0),
+                    Text('Previous', style: TextStyle(fontSize: 18.0)),
                   ],
                 ),
                 onPress: () {
                   getLogCount();
-                  if (LogPage.iStart + LogPage.iLength <= LogPage.iTotalData) {
+                  if (LogPage.iStart + LogPage.iLength < LogPage.iTotalData) {
                     LogPage.iLength = 50;
                     LogPage.iStart = LogPage.iStart + LogPage.iLength;
-
                     getLog();
                   }
                 },
@@ -2574,31 +2308,27 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kAccentColor,
-                cardChild: Column(
+                cardChild: const Column(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: <Widget>[
-                    FaIcon(
-                      FontAwesomeIcons.undoAlt,
-                      size: 40.0,
-                    ),
-                    Text(
-                      'Return',
-                      style: TextStyle(fontSize: 20.0),
-                    ),
+                    FaIcon(FontAwesomeIcons.rotateLeft, size: 32.0),
+                    Text('Return', style: TextStyle(fontSize: 18.0)),
                   ],
                 ),
                 onPress: () {
-                  _showLog = false;
+                  setState(() {
+                    _showLog = false;
+                  });
                 },
               ),
             ),
           ],
         ),
-      )
+      ),
     ];
   }
 
-  List<Widget> _generateGraphETCO2() {
+  List<Widget> _generateGraphETCO2(Ventilator vent) {
     return <Widget>[
       Expanded(
         child: Row(
@@ -2608,18 +2338,15 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: Column(
+                cardChild: const Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
-                    Text(
-                      'ETCO2',
-                      style: TextStyle(fontSize: 30.0),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('ETCO2', style: TextStyle(fontSize: 26.0)),
                     ),
-                    Text(
-                      'mmHg',
-                      style: TextStyle(fontSize: 20.0),
-                    ),
+                    Text('mmHg', style: TextStyle(fontSize: 18.0)),
                   ],
                 ),
               ),
@@ -2628,16 +2355,10 @@ class _MonitorPageState extends State<MonitorPage> {
               flex: 4,
               child: GraphWithPointer(
                 index: index,
-                maxY: ventilator == null ? 100 : ventilator.getMaxETCO2(),
-                minY: ventilator == null ? 0 : ventilator.getMinETCO2(),
+                maxY: vent.getMaxETCO2(),
+                minY: vent.getMinETCO2(),
                 totalSegmentY: kLineSegment,
-                dataSet: !_infGrph
-                    ? ventilator == null
-                        ? List()
-                        : ventilator.getETCO2DataSet()
-                    : ventilator == null
-                        ? List()
-                        : ventilator.getETCO2DataSet(),
+                dataSet: vent.getETCO2DataSet(),
                 backgroundColor: kPrimaryColor,
                 lineColor: Colors.red,
                 segmentYColor: Colors.white,
@@ -2649,7 +2370,7 @@ class _MonitorPageState extends State<MonitorPage> {
     ];
   }
 
-  List<Widget> _generateGraphSPO2() {
+  List<Widget> _generateGraphSPO2(Ventilator vent) {
     return <Widget>[
       Expanded(
         child: Row(
@@ -2659,18 +2380,15 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: Column(
+                cardChild: const Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
-                    Text(
-                      'SPO2',
-                      style: TextStyle(fontSize: 30.0),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('SPO2', style: TextStyle(fontSize: 26.0)),
                     ),
-                    Text(
-                      '%',
-                      style: TextStyle(fontSize: 20.0),
-                    ),
+                    Text('%', style: TextStyle(fontSize: 18.0)),
                   ],
                 ),
               ),
@@ -2679,16 +2397,10 @@ class _MonitorPageState extends State<MonitorPage> {
               flex: 4,
               child: GraphWithPointer(
                 index: index,
-                maxY: ventilator == null ? 100 : ventilator.getMaxSPO2(),
-                minY: ventilator == null ? 0 : ventilator.getMinSPO2(),
+                maxY: vent.getMaxSPO2(),
+                minY: vent.getMinSPO2(),
                 totalSegmentY: kLineSegment,
-                dataSet: !_infGrph
-                    ? ventilator == null
-                        ? List()
-                        : ventilator.getSPO2DataSet()
-                    : ventilator == null
-                        ? List()
-                        : ventilator.getSPO2DataSet(),
+                dataSet: vent.getSPO2DataSet(),
                 backgroundColor: kPrimaryColor,
                 lineColor: Colors.blue,
                 segmentYColor: Colors.white,
@@ -2700,14 +2412,10 @@ class _MonitorPageState extends State<MonitorPage> {
     ];
   }
 
-  List<Widget> _generateGraph() {
+  List<Widget> _generateGraph(Ventilator vent) {
     return <Widget>[
       Visibility(
-        visible: _graphPressed
-            ? _selectedGraph == 'paw'
-                ? true
-                : false
-            : true,
+        visible: _graphPressed ? _selectedGraph == 'paw' : true,
         child: Expanded(
           child: GestureDetector(
             onTap: () {
@@ -2723,67 +2431,55 @@ class _MonitorPageState extends State<MonitorPage> {
                 Expanded(
                   child: ReusableCard(
                     colour: kSecondaryColor,
-                    cardChild: Column(
+                    cardChild: const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
-                        Text(
-                          'Paw',
-                          style: TextStyle(fontSize: 30.0),
-                        ),
-                        Text(
-                          'cmH2O',
-                          style: TextStyle(fontSize: 20.0),
-                        ),
+                        Text('Paw', style: TextStyle(fontSize: 26.0)),
+                        Text('cmH2O', style: TextStyle(fontSize: 18.0)),
                       ],
                     ),
                   ),
                 ),
                 Visibility(
                   visible: _infGrph,
-                  child: Expanded(
-                    flex: 4,
-                    child: GraphWithPointer(
-                      index: index,
-                      maxY: ventilator == null ? 100 : ventilator.getMaxPaw(),
-                      minY: ventilator == null ? 0 : ventilator.getMinPaw(),
-                      totalSegmentY: kLineSegment,
-                      dataSet: !_infGrph
-                          ? ventilator == null
-                              ? List()
-                              : ventilator.getPawDataSet()
-                          : ventilator == null
-                              ? List()
-                              : ventilator.getPawDataSet(),
-                      backgroundColor: kPrimaryColor,
-                      lineColor: Colors.orangeAccent,
-                      segmentYColor: Colors.white,
-                    ),
-                  ),
                   replacement: Expanded(
                     flex: 4,
                     child: GestureDetector(
                       onPanUpdate: (details) {
-                        if (details.delta.dx > 0) {
-                          dbIndex++;
-                          if (dbIndex > InfoPage.iLength - 1)
-                            dbIndex = InfoPage.iLength - 1;
-                        } else {
-                          dbIndex--;
-                          if (dbIndex < 0) dbIndex = 0;
-                        }
+                        setState(() {
+                          if (details.delta.dx > 0) {
+                            dbIndex =
+                                (dbIndex + 1).clamp(0, InfoPage.iLength - 1);
+                          } else {
+                            dbIndex =
+                                (dbIndex - 1).clamp(0, InfoPage.iLength - 1);
+                          }
+                        });
                       },
                       child: GraphDBWithPointer(
                         index: dbIndex,
-                        maxY: ventilator == null ? 100 : ventilator.getMaxPaw(),
-                        minY: ventilator == null ? 0 : ventilator.getMinPaw(),
+                        maxY: vent.getMaxPaw(),
+                        minY: vent.getMinPaw(),
                         totalSegmentY: kLineSegment,
-                        dataSet:
-                            ventilator == null ? List() : ventilator.getPawDS(),
+                        dataSet: vent.getPawDS(),
                         backgroundColor: kPrimaryColor,
                         lineColor: Colors.orangeAccent,
                         segmentYColor: Colors.white,
                       ),
+                    ),
+                  ),
+                  child: Expanded(
+                    flex: 4,
+                    child: GraphWithPointer(
+                      index: index,
+                      maxY: vent.getMaxPaw(),
+                      minY: vent.getMinPaw(),
+                      totalSegmentY: kLineSegment,
+                      dataSet: vent.getPawDataSet(),
+                      backgroundColor: kPrimaryColor,
+                      lineColor: Colors.orangeAccent,
+                      segmentYColor: Colors.white,
                     ),
                   ),
                 ),
@@ -2793,11 +2489,7 @@ class _MonitorPageState extends State<MonitorPage> {
         ),
       ),
       Visibility(
-        visible: _graphPressed
-            ? _selectedGraph == 'vol'
-                ? true
-                : false
-            : true,
+        visible: _graphPressed ? _selectedGraph == 'vol' : true,
         child: Expanded(
           child: GestureDetector(
             onTap: () {
@@ -2813,72 +2505,55 @@ class _MonitorPageState extends State<MonitorPage> {
                 Expanded(
                   child: ReusableCard(
                     colour: kSecondaryColor,
-                    cardChild: Column(
+                    cardChild: const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
-                        Text(
-                          'VT',
-                          style: TextStyle(fontSize: 30.0),
-                        ),
-                        Text(
-                          'ml',
-                          style: TextStyle(fontSize: 20.0),
-                        ),
+                        Text('VT', style: TextStyle(fontSize: 26.0)),
+                        Text('ml', style: TextStyle(fontSize: 18.0)),
                       ],
                     ),
                   ),
                 ),
                 Visibility(
                   visible: _infGrph,
-                  child: Expanded(
-                    flex: 4,
-                    child: GraphWithPointer(
-                      index: index,
-                      maxY:
-                          ventilator == null ? 100 : ventilator.getMaxVTidal(),
-                      minY: ventilator == null ? 0 : ventilator.getMinVTidal(),
-                      totalSegmentY: kLineSegment,
-                      dataSet: ventilator == null
-                          ? List()
-                          : ventilator.getVTidalDataSet(),
-                      backgroundColor: kPrimaryColor,
-                      lineColor: Colors.yellowAccent,
-                      segmentYColor: Colors.white,
-                    ),
-                  ),
                   replacement: Expanded(
                     flex: 4,
                     child: GestureDetector(
                       onPanUpdate: (details) {
-                        if (details.delta.dx > 0) {
-                          dbIndex++;
-                          if (dbIndex > InfoPage.iLength - 1)
-                            dbIndex = InfoPage.iLength - 1;
-                        } else {
-                          dbIndex--;
-                          if (dbIndex < 0) dbIndex = 0;
-                        }
+                        setState(() {
+                          if (details.delta.dx > 0) {
+                            dbIndex =
+                                (dbIndex + 1).clamp(0, InfoPage.iLength - 1);
+                          } else {
+                            dbIndex =
+                                (dbIndex - 1).clamp(0, InfoPage.iLength - 1);
+                          }
+                        });
                       },
                       child: GraphDBWithPointer(
                         index: dbIndex,
-                        maxY: ventilator == null
-                            ? 100
-                            : ventilator.getMaxVTidal(),
-                        minY:
-                            ventilator == null ? 0 : ventilator.getMinVTidal(),
+                        maxY: vent.getMaxVTidal(),
+                        minY: vent.getMinVTidal(),
                         totalSegmentY: kLineSegment,
-                        dataSet: !_infGrph
-                            ? ventilator == null
-                                ? List()
-                                : ventilator.getVTidalDS()
-                            : ventilator == null
-                                ? List()
-                                : ventilator.getVTidalDataSet(),
+                        dataSet: vent.getVTidalDS(),
                         backgroundColor: kPrimaryColor,
                         lineColor: Colors.yellowAccent,
                         segmentYColor: Colors.white,
                       ),
+                    ),
+                  ),
+                  child: Expanded(
+                    flex: 4,
+                    child: GraphWithPointer(
+                      index: index,
+                      maxY: vent.getMaxVTidal(),
+                      minY: vent.getMinVTidal(),
+                      totalSegmentY: kLineSegment,
+                      dataSet: vent.getVTidalDataSet(),
+                      backgroundColor: kPrimaryColor,
+                      lineColor: Colors.yellowAccent,
+                      segmentYColor: Colors.white,
                     ),
                   ),
                 ),
@@ -2888,11 +2563,7 @@ class _MonitorPageState extends State<MonitorPage> {
         ),
       ),
       Visibility(
-        visible: _graphPressed
-            ? _selectedGraph == 'flow'
-                ? true
-                : false
-            : true,
+        visible: _graphPressed ? _selectedGraph == 'flow' : true,
         child: Expanded(
           child: GestureDetector(
             onTap: () {
@@ -2908,72 +2579,55 @@ class _MonitorPageState extends State<MonitorPage> {
                 Expanded(
                   child: ReusableCard(
                     colour: kSecondaryColor,
-                    cardChild: Column(
+                    cardChild: const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
-                        Text(
-                          'Flow',
-                          style: TextStyle(fontSize: 30.0),
-                        ),
-                        Text(
-                          'lpm',
-                          style: TextStyle(fontSize: 20.0),
-                        ),
+                        Text('Flow', style: TextStyle(fontSize: 26.0)),
+                        Text('lpm', style: TextStyle(fontSize: 18.0)),
                       ],
                     ),
                   ),
                 ),
                 Visibility(
                   visible: _infGrph,
-                  child: Expanded(
-                    flex: 4,
-                    child: GraphWithPointer(
-                      index: index,
-                      maxY: ventilator == null ? 100 : ventilator.getMaxFlow(),
-                      minY:
-                          ventilator == null ? 0 : ventilator.getMaxFlow() * -1,
-                      totalSegmentY: kLineSegment,
-                      dataSet: ventilator == null
-                          ? List()
-                          : ventilator.getFlowDataSet(),
-                      backgroundColor: kPrimaryColor,
-                      lineColor: Colors.greenAccent,
-                      segmentYColor: Colors.white,
-                    ),
-                  ),
                   replacement: Expanded(
                     flex: 4,
                     child: GestureDetector(
                       onPanUpdate: (details) {
-                        if (details.delta.dx > 0) {
-                          dbIndex++;
-                          if (dbIndex > InfoPage.iLength - 1)
-                            dbIndex = InfoPage.iLength - 1;
-                        } else {
-                          dbIndex--;
-                          if (dbIndex < 0) dbIndex = 0;
-                        }
+                        setState(() {
+                          if (details.delta.dx > 0) {
+                            dbIndex =
+                                (dbIndex + 1).clamp(0, InfoPage.iLength - 1);
+                          } else {
+                            dbIndex =
+                                (dbIndex - 1).clamp(0, InfoPage.iLength - 1);
+                          }
+                        });
                       },
                       child: GraphDBWithPointer(
                         index: dbIndex,
-                        maxY:
-                            ventilator == null ? 100 : ventilator.getMaxFlow(),
-                        minY: ventilator == null
-                            ? 0
-                            : ventilator.getMaxFlow() * -1,
+                        maxY: vent.getMaxFlow(),
+                        minY: vent.getMaxFlow() * -1,
                         totalSegmentY: kLineSegment,
-                        dataSet: !_infGrph
-                            ? ventilator == null
-                                ? List()
-                                : ventilator.getFlowDS()
-                            : ventilator == null
-                                ? List()
-                                : ventilator.getFlowDS(),
+                        dataSet: vent.getFlowDS(),
                         backgroundColor: kPrimaryColor,
                         lineColor: Colors.greenAccent,
                         segmentYColor: Colors.white,
                       ),
+                    ),
+                  ),
+                  child: Expanded(
+                    flex: 4,
+                    child: GraphWithPointer(
+                      index: index,
+                      maxY: vent.getMaxFlow(),
+                      minY: vent.getMaxFlow() * -1,
+                      totalSegmentY: kLineSegment,
+                      dataSet: vent.getFlowDataSet(),
+                      backgroundColor: kPrimaryColor,
+                      lineColor: Colors.greenAccent,
+                      segmentYColor: Colors.white,
                     ),
                   ),
                 ),
@@ -2985,7 +2639,7 @@ class _MonitorPageState extends State<MonitorPage> {
     ];
   }
 
-  Widget _generateCalibrationScreen() {
+  Widget _generateCalibrationScreen(Ventilator vent) {
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.all(8.0),
@@ -2993,173 +2647,206 @@ class _MonitorPageState extends State<MonitorPage> {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            if (vent.isDemoMode) ...<Widget>[
+              SizedBox(
+                height: 46.0,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.amber.shade700,
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10.0),
+                    ),
+                  ),
+                  icon: const Icon(Icons.bolt),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Quick Auto-Pass All Checks (Demo)',
+                      style: TextStyle(
+                        fontSize: 18.0,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      vent.autoPassDemoCalibration();
+                      status = 'Demo Ready';
+                      flagStatus = false;
+                      _calibStart = false;
+                    });
+                    unawaited(
+                      dbHelper.insertLogData(
+                        LogData(log: 'Demo Mode : Auto-Pass Calibration Completed'),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 8.0),
+            ],
             Expanded(
               child: ReusableCard(
-                colour: ventilator == null
+                colour: !vent.getConnection()
                     ? kSecondaryColor
-                    : !ventilator.getConnection()
-                        ? kSecondaryColor
-                        : ventilator.getAirLeakCheckStatus()
-                            ? Colors.green
-                            : kAccentColor,
-                cardChild: Center(
-                  child: Text(
-                    'Air Leakage',
-                    style: TextStyle(fontSize: 30.0),
+                    : vent.getAirLeakCheckStatus()
+                        ? Colors.green
+                        : kAccentColor,
+                cardChild: const Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Air Leakage', style: TextStyle(fontSize: 26.0)),
                   ),
                 ),
                 onPress: () {
-                  if (ventilator.getConnection() &&
+                  if (vent.getConnection() &&
                       !flagStatus &&
-                      !ventilator.getAirLeakCheckStatus()) {
-                    ventilator.checkAirLeak();
+                      !vent.getAirLeakCheckStatus()) {
+                    vent.checkAirLeak();
                     stringStatus = 'Air';
                     status = 'Checking';
                     flagStatus = true;
-                    dbHelper.insertLogData(
-                        LogData(log: 'Pre Use Check :  ' + stringStatus));
+                    unawaited(
+                      dbHelper.insertLogData(
+                        LogData(log: 'Pre Use Check :  $stringStatus'),
+                      ),
+                    );
                   }
                 },
               ),
             ),
-            SizedBox(
-              height: 10.0,
-            ),
+            const SizedBox(height: 6.0),
             Expanded(
               child: ReusableCard(
-                colour: ventilator == null
+                colour: !vent.getConnection()
                     ? kSecondaryColor
-                    : !ventilator.getConnection()
-                        ? kSecondaryColor
-                        : ventilator.getSensorFlowCheckStatus()
-                            ? Colors.green
-                            : kAccentColor,
-                cardChild: Center(
-                  child: Text(
-                    'Sensor (Flow)',
-                    style: TextStyle(fontSize: 30.0),
+                    : vent.getSensorFlowCheckStatus()
+                        ? Colors.green
+                        : kAccentColor,
+                cardChild: const Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Sensor (Flow)', style: TextStyle(fontSize: 26.0)),
                   ),
                 ),
                 onPress: () {
-                  if (ventilator.getConnection() &&
+                  if (vent.getConnection() &&
                       !flagStatus &&
-                      !ventilator.getSensorFlowCheckStatus()) {
-                    ventilator.clearDataSet();
+                      !vent.getSensorFlowCheckStatus()) {
+                    vent.clearDataSet();
                     _calibStart = true;
-                    ventilator.checkFlow();
+                    vent.checkFlow();
                     stringStatus = 'Flow';
                     status = 'Checking';
                     flagStatus = true;
-                    dbHelper.insertLogData(
-                        LogData(log: 'Pre Use Check :  ' + stringStatus));
+                    unawaited(
+                      dbHelper.insertLogData(
+                        LogData(log: 'Pre Use Check :  $stringStatus'),
+                      ),
+                    );
                   }
                 },
               ),
             ),
-            SizedBox(
-              height: 10.0,
-            ),
+            const SizedBox(height: 6.0),
             Expanded(
               child: ReusableCard(
-                colour: ventilator == null
+                colour: !vent.getConnection()
                     ? kSecondaryColor
-                    : !ventilator.getConnection()
-                        ? kSecondaryColor
-                        : ventilator.getSensorPressureCheckStatus()
-                            ? Colors.green
-                            : kAccentColor,
-                cardChild: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
+                    : vent.getSensorPressureCheckStatus()
+                        ? Colors.green
+                        : kAccentColor,
+                cardChild: const Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     child: Text(
                       'Sensor (Pressure)',
-                      style: TextStyle(fontSize: 30.0),
+                      style: TextStyle(fontSize: 26.0),
                     ),
                   ),
                 ),
                 onPress: () {
-                  if (ventilator.getConnection() &&
+                  if (vent.getConnection() &&
                       !flagStatus &&
-                      !ventilator.getSensorPressureCheckStatus()) {
-                    ventilator.clearDataSet();
+                      !vent.getSensorPressureCheckStatus()) {
+                    vent.clearDataSet();
                     _calibStart = true;
-                    ventilator.checkPressure();
+                    vent.checkPressure();
                     stringStatus = 'Pressure';
                     status = 'Checking';
                     flagStatus = true;
-                    dbHelper.insertLogData(
-                        LogData(log: 'Pre Use Check :  ' + stringStatus));
+                    unawaited(
+                      dbHelper.insertLogData(
+                        LogData(log: 'Pre Use Check :  $stringStatus'),
+                      ),
+                    );
                   }
                 },
               ),
             ),
-            SizedBox(
-              height: 10.0,
-            ),
+            const SizedBox(height: 6.0),
             Expanded(
               child: ReusableCard(
-                colour: ventilator == null
+                colour: !vent.getConnection()
                     ? kSecondaryColor
-                    : !ventilator.getConnection()
-                        ? kSecondaryColor
-                        : ventilator.getSensorO2CheckStatus()
-                            ? Colors.green
-                            : kAccentColor,
-                cardChild: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Text(
-                      'Sensor (O2)',
-                      style: TextStyle(fontSize: 30.0),
-                    ),
+                    : vent.getSensorO2CheckStatus()
+                        ? Colors.green
+                        : kAccentColor,
+                cardChild: const Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Sensor (O2)', style: TextStyle(fontSize: 26.0)),
                   ),
                 ),
                 onPress: () {
-                  if (ventilator.getConnection() &&
+                  if (vent.getConnection() &&
                       !flagStatus &&
-                      !ventilator.getSensorO2CheckStatus()) {
-                    ventilator.checkO2();
+                      !vent.getSensorO2CheckStatus()) {
+                    vent.checkO2();
                     stringStatus = 'O2 Cell';
                     status = 'Checking';
                     flagStatus = true;
-                    dbHelper.insertLogData(
-                        LogData(log: 'Pre Use Check :  ' + stringStatus));
+                    unawaited(
+                      dbHelper.insertLogData(
+                        LogData(log: 'Pre Use Check :  $stringStatus'),
+                      ),
+                    );
                   }
                 },
               ),
             ),
-            SizedBox(
-              height: 10.0,
-            ),
+            const SizedBox(height: 6.0),
             Expanded(
               child: ReusableCard(
-                colour: ventilator == null
+                colour: !vent.getConnection()
                     ? kSecondaryColor
-                    : !ventilator.getConnection()
-                        ? kSecondaryColor
-                        : ventilator.getInitMachineStatus()
-                            ? Colors.green
-                            : kAccentColor,
-                cardChild: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
+                    : vent.getInitMachineStatus()
+                        ? Colors.green
+                        : kAccentColor,
+                cardChild: const Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     child: Text(
                       'Initialize Machine',
-                      style: TextStyle(fontSize: 30.0),
+                      style: TextStyle(fontSize: 26.0),
                     ),
                   ),
                 ),
                 onPress: () {
-                  if (ventilator.getConnection() &&
+                  if (vent.getConnection() &&
                       !flagStatus &&
-                      !ventilator.getInitMachineStatus()) {
-                    ventilator.initMachine();
-                    ventilator.clearDataSet();
+                      !vent.getInitMachineStatus()) {
+                    vent.initMachine();
+                    vent.clearDataSet();
                     stringStatus = 'Init';
                     status = 'Checking';
                     flagStatus = true;
-                    dbHelper.insertLogData(
-                        LogData(log: 'Pre Use Check :  ' + stringStatus));
+                    unawaited(
+                      dbHelper.insertLogData(
+                        LogData(log: 'Pre Use Check :  $stringStatus'),
+                      ),
+                    );
                   }
                 },
               ),
@@ -3170,89 +2857,74 @@ class _MonitorPageState extends State<MonitorPage> {
     );
   }
 
-  Widget _generateOptionSelection(StreamController<String> controller) {
+  Widget _generateOptionSelection(
+    StreamController<String> controller,
+    Ventilator vent,
+  ) {
     return AlertDialog(
-      title: Text(
+      title: const Text(
         'Patient Option',
-        style: TextStyle(fontSize: 30.0),
+        style: TextStyle(fontSize: 28.0),
         textAlign: TextAlign.center,
       ),
       backgroundColor: kSecondaryColor,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(10.0))),
-      content: StreamBuilder(
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(10.0)),
+      ),
+      content: StreamBuilder<String>(
         stream: controller.stream,
         builder: (BuildContext context, AsyncSnapshot<String> snapshot) {
+          final currentSelection = snapshot.data ?? patientType;
           return SizedBox(
             height: 200.0,
             width: 500.0,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: [
+              children: <Widget>[
                 Expanded(
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Expanded(
+                    children: <Widget>[
+                      const Expanded(
                         child: Center(
-                          child: Text(
-                            'Option',
-                            style: TextStyle(fontSize: 20.0),
-                          ),
+                          child: Text('Option', style: TextStyle(fontSize: 20.0)),
                         ),
                       ),
-                      SizedBox(
-                        width: 50.0,
-                      ),
+                      const SizedBox(width: 24.0),
                       Expanded(
                         child: ReusableCard(
-                          colour: snapshot.hasData
-                              ? snapshot.data == Ventilator.optionAdult
-                                  ? kAccentColor
-                                  : kSecondaryColor
-                              : patientType == Ventilator.optionAdult
-                                  ? kAccentColor
-                                  : kSecondaryColor,
-                          cardChild: Center(
+                          colour: currentSelection == Ventilator.optionAdult
+                              ? kAccentColor
+                              : kSecondaryColor,
+                          cardChild: const Center(
                             child: Text(
                               Ventilator.optionAdult,
                               style: TextStyle(fontSize: 20.0),
                             ),
                           ),
-                          onPress: () {
-                            controller.add(Ventilator.optionAdult);
-                          },
+                          onPress: () => controller.add(Ventilator.optionAdult),
                         ),
                       ),
-                      SizedBox(
-                        width: 10.0,
-                      ),
+                      const SizedBox(width: 10.0),
                       Expanded(
                         child: ReusableCard(
-                          colour: snapshot.hasData
-                              ? snapshot.data == Ventilator.optionPediatric
-                                  ? kAccentColor
-                                  : kSecondaryColor
-                              : patientType == Ventilator.optionPediatric
-                                  ? kAccentColor
-                                  : kSecondaryColor,
-                          cardChild: Center(
+                          colour: currentSelection == Ventilator.optionPediatric
+                              ? kAccentColor
+                              : kSecondaryColor,
+                          cardChild: const Center(
                             child: Text(
                               Ventilator.optionPediatric,
                               style: TextStyle(fontSize: 20.0),
                             ),
                           ),
-                          onPress: () {
-                            controller.add(Ventilator.optionPediatric);
-                          },
+                          onPress: () =>
+                              controller.add(Ventilator.optionPediatric),
                         ),
                       ),
                     ],
                   ),
                 ),
-                SizedBox(
-                  height: 20.0,
-                ),
+                const SizedBox(height: 20.0),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: <Widget>[
@@ -3261,43 +2933,30 @@ class _MonitorPageState extends State<MonitorPage> {
                         height: 50.0,
                         elevation: 2.0,
                         color: kSecondaryColor,
-                        shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.all(Radius.circular(10.0))),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(10.0)),
+                        ),
                         onPressed: () {
-                          patientType = snapshot.data;
-                          ventilator.setPatientType(patientType);
-
-                          // Use the second argument of Navigator.pop(...) to pass
-                          // back a result to the page that opened the dialog
+                          patientType = currentSelection;
+                          vent.setPatientType(patientType);
                           Navigator.pop(context, true);
                         },
-                        child: Text(
-                          'YES',
-                          style: TextStyle(fontSize: 20.0),
-                        ),
+                        child: const Text('YES', style: TextStyle(fontSize: 20.0)),
                       ),
                     ),
-                    SizedBox(
-                      width: 30.0,
-                    ),
+                    const SizedBox(width: 30.0),
                     Expanded(
                       child: MaterialButton(
                         height: 50.0,
                         elevation: 2.0,
                         color: kAccentColor,
-                        shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.all(Radius.circular(10.0))),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(10.0)),
+                        ),
                         onPressed: () {
-                          // Use the second argument of Navigator.pop(...) to pass
-                          // back a result to the page that opened the dialog
                           Navigator.pop(context, false);
                         },
-                        child: Text(
-                          'NO',
-                          style: TextStyle(fontSize: 20.0),
-                        ),
+                        child: const Text('NO', style: TextStyle(fontSize: 20.0)),
                       ),
                     ),
                   ],
@@ -3310,202 +2969,82 @@ class _MonitorPageState extends State<MonitorPage> {
     );
   }
 
-  Widget _generateVentSelection(StreamController<String> controller) {
+  Widget _generateVentSelection(
+    StreamController<String> controller,
+    Ventilator vent,
+  ) {
+    Widget modeTile(String current, String modeCode) {
+      return Expanded(
+        child: ReusableCard(
+          colour: current == modeCode ? kAccentColor : kSecondaryColor,
+          cardChild: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(modeCode, style: const TextStyle(fontSize: 18.0)),
+            ),
+          ),
+          onPress: () => controller.add(modeCode),
+        ),
+      );
+    }
+
     return AlertDialog(
-      title: Text(
+      title: const Text(
         'Ventilation Mode',
-        style: TextStyle(fontSize: 30.0),
+        style: TextStyle(fontSize: 28.0),
         textAlign: TextAlign.center,
       ),
       backgroundColor: kSecondaryColor,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(10.0))),
-      content: StreamBuilder(
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(10.0)),
+      ),
+      content: StreamBuilder<String>(
         stream: controller.stream,
         builder: (BuildContext context, AsyncSnapshot<String> snapshot) {
+          final currentSelection = snapshot.data ?? ventType;
           return SizedBox(
-            height: 400.0,
+            height: 360.0,
+            width: 680.0,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: [
+              children: <Widget>[
                 Expanded(
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Expanded(
+                    children: <Widget>[
+                      const Expanded(
                         child: Center(
                           child: Text(
                             'Volume Cycle',
-                            style: TextStyle(fontSize: 20.0),
+                            style: TextStyle(fontSize: 18.0),
                           ),
                         ),
                       ),
-                      Expanded(
-                        child: SizedBox(
-                          width: 1.0,
-                        ),
-                      ),
-                      Expanded(
-                        child: ReusableCard(
-                          colour: snapshot.hasData
-                              ? snapshot.data == Ventilator.modeCMV
-                                  ? kAccentColor
-                                  : kSecondaryColor
-                              : ventType == Ventilator.modeCMV
-                                  ? kAccentColor
-                                  : kSecondaryColor,
-                          cardChild: Center(
-                            child: Text(
-                              Ventilator.modeCMV,
-                              style: TextStyle(fontSize: 20.0),
-                            ),
-                          ),
-                          onPress: () {
-                            controller.add(Ventilator.modeCMV);
-                          },
-                        ),
-                      ),
-                      Expanded(
-                        child: ReusableCard(
-                          colour: snapshot.hasData
-                              ? snapshot.data == Ventilator.modeSIMV
-                                  ? kAccentColor
-                                  : kSecondaryColor
-                              : ventType == Ventilator.modeSIMV
-                                  ? kAccentColor
-                                  : kSecondaryColor,
-                          cardChild: Center(
-                            child: Text(
-                              Ventilator.modeSIMV,
-                              style: TextStyle(fontSize: 20.0),
-                            ),
-                          ),
-                          onPress: () {
-                            controller.add(Ventilator.modeSIMV);
-                          },
-                        ),
-                      ),
-                      Expanded(
-                        child: ReusableCard(
-                          colour: snapshot.hasData
-                              ? snapshot.data == Ventilator.modeSCMV
-                                  ? kAccentColor
-                                  : kSecondaryColor
-                              : ventType == Ventilator.modeSCMV
-                                  ? kAccentColor
-                                  : kSecondaryColor,
-                          cardChild: Center(
-                            child: Text(
-                              Ventilator.modeSCMV,
-                              style: TextStyle(fontSize: 20.0),
-                            ),
-                          ),
-                          onPress: () {
-                            controller.add(Ventilator.modeSCMV);
-                          },
-                        ),
-                      ),
+                      const Spacer(),
+                      modeTile(currentSelection, Ventilator.modeCMV),
+                      modeTile(currentSelection, Ventilator.modeSIMV),
+                      modeTile(currentSelection, Ventilator.modeSCMV),
                     ],
                   ),
                 ),
                 Expanded(
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
-                      Expanded(
+                      const Expanded(
                         child: Center(
                           child: Text(
                             'Pressure Cycle',
-                            style: TextStyle(fontSize: 20.0),
+                            style: TextStyle(fontSize: 18.0),
                           ),
                         ),
                       ),
-                      Expanded(
-                        child: ReusableCard(
-                          colour: snapshot.hasData
-                              ? snapshot.data == Ventilator.modePSV
-                                  ? kAccentColor
-                                  : kSecondaryColor
-                              : ventType == Ventilator.modePSV
-                                  ? kAccentColor
-                                  : kSecondaryColor,
-                          cardChild: Center(
-                            child: Text(
-                              Ventilator.modePSV,
-                              style: TextStyle(fontSize: 20.0),
-                            ),
-                          ),
-                          onPress: () {
-                            controller.add(Ventilator.modePSV);
-                          },
-                        ),
-                      ),
-                      Expanded(
-                        child: ReusableCard(
-                          colour: snapshot.hasData
-                              ? snapshot.data == Ventilator.modePCMV
-                                  ? kAccentColor
-                                  : kSecondaryColor
-                              : ventType == Ventilator.modePCMV
-                                  ? kAccentColor
-                                  : kSecondaryColor,
-                          cardChild: Center(
-                            child: Text(
-                              Ventilator.modePCMV,
-                              style: TextStyle(fontSize: 20.0),
-                            ),
-                          ),
-                          onPress: () {
-                            controller.add(Ventilator.modePCMV);
-                          },
-                        ),
-                      ),
-                      Expanded(
-                        child: ReusableCard(
-                          colour: snapshot.hasData
-                              ? snapshot.data == Ventilator.modePSIMV
-                                  ? kAccentColor
-                                  : kSecondaryColor
-                              : ventType == Ventilator.modePSIMV
-                                  ? kAccentColor
-                                  : kSecondaryColor,
-                          cardChild: Center(
-                            child: Text(
-                              Ventilator.modePSIMV,
-                              style: TextStyle(fontSize: 20.0),
-                            ),
-                          ),
-                          onPress: () {
-                            controller.add(Ventilator.modePSIMV);
-                          },
-                        ),
-                      ),
-                      Expanded(
-                        child: ReusableCard(
-                          colour: snapshot.hasData
-                              ? snapshot.data == Ventilator.modeCPAP
-                                  ? kAccentColor
-                                  : kSecondaryColor
-                              : ventType == Ventilator.modeCPAP
-                                  ? kAccentColor
-                                  : kSecondaryColor,
-                          cardChild: Center(
-                            child: Text(
-                              Ventilator.modeCPAP,
-                              style: TextStyle(fontSize: 20.0),
-                            ),
-                          ),
-                          onPress: () {
-                            controller.add(Ventilator.modeCPAP);
-                          },
-                        ),
-                      ),
+                      modeTile(currentSelection, Ventilator.modePSV),
+                      modeTile(currentSelection, Ventilator.modePCMV),
+                      modeTile(currentSelection, Ventilator.modePSIMV),
+                      modeTile(currentSelection, Ventilator.modeCPAP),
                     ],
                   ),
                 ),
-                SizedBox(
-                  height: 20.0,
-                ),
+                const SizedBox(height: 20.0),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: <Widget>[
@@ -3514,43 +3053,30 @@ class _MonitorPageState extends State<MonitorPage> {
                         height: 50.0,
                         elevation: 2.0,
                         color: kSecondaryColor,
-                        shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.all(Radius.circular(10.0))),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(10.0)),
+                        ),
                         onPressed: () {
-                          ventType = snapshot.data;
-                          ventilator.setVentMode(ventType);
-
-                          // Use the second argument of Navigator.pop(...) to pass
-                          // back a result to the page that opened the dialog
+                          ventType = currentSelection;
+                          vent.setVentMode(ventType);
                           Navigator.pop(context, true);
                         },
-                        child: Text(
-                          'YES',
-                          style: TextStyle(fontSize: 20.0),
-                        ),
+                        child: const Text('YES', style: TextStyle(fontSize: 20.0)),
                       ),
                     ),
-                    SizedBox(
-                      width: 30.0,
-                    ),
+                    const SizedBox(width: 30.0),
                     Expanded(
                       child: MaterialButton(
                         height: 50.0,
                         elevation: 2.0,
                         color: kAccentColor,
-                        shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.all(Radius.circular(10.0))),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(10.0)),
+                        ),
                         onPressed: () {
-                          // Use the second argument of Navigator.pop(...) to pass
-                          // back a result to the page that opened the dialog
                           Navigator.pop(context, false);
                         },
-                        child: Text(
-                          'NO',
-                          style: TextStyle(fontSize: 20.0),
-                        ),
+                        child: const Text('NO', style: TextStyle(fontSize: 20.0)),
                       ),
                     ),
                   ],
@@ -3563,7 +3089,7 @@ class _MonitorPageState extends State<MonitorPage> {
     );
   }
 
-  Widget _generateInformationScreen() {
+  Widget _generateInformationScreen(Ventilator vent) {
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.all(8.0),
@@ -3578,22 +3104,25 @@ class _MonitorPageState extends State<MonitorPage> {
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            'PPeak',
-                            style: TextStyle(
-                                fontSize: 20.0, color: Colors.yellowAccent),
+                        const Text(
+                          'PPeak',
+                          style: TextStyle(
+                            fontSize: 18.0,
+                            color: Colors.yellowAccent,
                           ),
                         ),
                         Expanded(
-                          flex: 2,
-                          child: Text(
-                            ventilator.getPPeakValue().toString(),
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                                fontSize: 80.0,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              vent.getPPeakValue().toString(),
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontSize: 64.0,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.yellowAccent),
+                                color: Colors.yellowAccent,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -3604,22 +3133,25 @@ class _MonitorPageState extends State<MonitorPage> {
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            'AUTO PEEP',
-                            style: TextStyle(
-                                fontSize: 20.0, color: Colors.yellowAccent),
+                        const Text(
+                          'AUTO PEEP',
+                          style: TextStyle(
+                            fontSize: 18.0,
+                            color: Colors.yellowAccent,
                           ),
                         ),
                         Expanded(
-                          flex: 2,
-                          child: Text(
-                            ventilator.getAutoPeep().toString(),
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                                fontSize: 80.0,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              vent.getAutoPeep().toString(),
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontSize: 64.0,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.yellowAccent),
+                                color: Colors.yellowAccent,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -3639,36 +3171,34 @@ class _MonitorPageState extends State<MonitorPage> {
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.bottomLeft,
-                              child: Text(
-                                'RR (bmp)',
-                                style: TextStyle(
-                                    fontSize: 20.0, color: Colors.greenAccent),
-                              ),
+                          const Text(
+                            'RR (bpm)',
+                            style: TextStyle(
+                              fontSize: 18.0,
+                              color: Colors.greenAccent,
                             ),
                           ),
                           Expanded(
-                            flex: 3,
                             child: Row(
                               children: <Widget>[
                                 Expanded(
                                   flex: 2,
-                                  child: Text(
-                                    ventType != Ventilator.modeCMV &&
-                                            ventType != Ventilator.modePCMV
-                                        ? ventilator.getActualRR().toString()
-                                        : ventilator
-                                            .getRestRateValue()
-                                            .toString(),
-                                    textAlign: TextAlign.right,
-                                    style: TextStyle(
-                                        fontSize: 80.0,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      ventType != Ventilator.modeCMV &&
+                                              ventType != Ventilator.modePCMV
+                                          ? vent.getActualRR().toString()
+                                          : vent.getRestRateValue().toString(),
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        fontSize: 64.0,
                                         fontWeight: FontWeight.bold,
-                                        color: ventilator.getFlagCPAP()
+                                        color: vent.getFlagCPAP()
                                             ? Colors.blueAccent
-                                            : Colors.greenAccent),
+                                            : Colors.greenAccent,
+                                      ),
+                                    ),
                                   ),
                                 ),
                                 Expanded(
@@ -3676,42 +3206,56 @@ class _MonitorPageState extends State<MonitorPage> {
                                     children: <Widget>[
                                       Expanded(
                                         child: Container(
-                                          child: Center(
-                                            child: Text(
-                                              ventilator
-                                                  .getMaxSettingValue(
-                                                      Ventilator.stringResRate)
-                                                  .toInt()
-                                                  .toString(),
-                                              style: TextStyle(
-                                                  fontSize: 20.0,
-                                                  color: Colors.greenAccent),
+                                          margin: const EdgeInsets.all(2.0),
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: Colors.greenAccent,
                                             ),
                                           ),
-                                          margin: EdgeInsets.all(3.0),
-                                          decoration: BoxDecoration(
-                                              border: Border.all(
-                                                  color: Colors.greenAccent)),
+                                          child: Center(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                vent
+                                                    .getMaxSettingValue(
+                                                      Ventilator.stringResRate,
+                                                    )
+                                                    .toInt()
+                                                    .toString(),
+                                                style: const TextStyle(
+                                                  fontSize: 16.0,
+                                                  color: Colors.greenAccent,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                       Expanded(
                                         child: Container(
-                                          child: Center(
-                                            child: Text(
-                                              ventilator
-                                                  .getMinSettingValue(
-                                                      Ventilator.stringResRate)
-                                                  .toInt()
-                                                  .toString(),
-                                              style: TextStyle(
-                                                  fontSize: 20.0,
-                                                  color: Colors.greenAccent),
+                                          margin: const EdgeInsets.all(2.0),
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: Colors.greenAccent,
                                             ),
                                           ),
-                                          margin: EdgeInsets.all(3.0),
-                                          decoration: BoxDecoration(
-                                              border: Border.all(
-                                                  color: Colors.greenAccent)),
+                                          child: Center(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                vent
+                                                    .getMinSettingValue(
+                                                      Ventilator.stringResRate,
+                                                    )
+                                                    .toInt()
+                                                    .toString(),
+                                                style: const TextStyle(
+                                                  fontSize: 16.0,
+                                                  color: Colors.greenAccent,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -3731,29 +3275,29 @@ class _MonitorPageState extends State<MonitorPage> {
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.bottomLeft,
-                              child: Text(
-                                'FiO2 (%)',
-                                style: TextStyle(
-                                    fontSize: 20.0, color: Colors.greenAccent),
-                              ),
+                          const Text(
+                            'FiO2 (%)',
+                            style: TextStyle(
+                              fontSize: 18.0,
+                              color: Colors.greenAccent,
                             ),
                           ),
                           Expanded(
-                            flex: 3,
                             child: Row(
                               children: <Widget>[
                                 Expanded(
                                   flex: 2,
-                                  child: Text(
-                                    ventilator.getCurrentFiO2Value().toString(),
-                                    textAlign: TextAlign.right,
-                                    style: TextStyle(
-                                        fontSize: 80.0,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      vent.getCurrentFiO2Value().toString(),
+                                      textAlign: TextAlign.right,
+                                      style: const TextStyle(
+                                        fontSize: 64.0,
                                         fontWeight: FontWeight.bold,
-                                        color: Colors.greenAccent),
+                                        color: Colors.greenAccent,
+                                      ),
+                                    ),
                                   ),
                                 ),
                                 Expanded(
@@ -3761,42 +3305,56 @@ class _MonitorPageState extends State<MonitorPage> {
                                     children: <Widget>[
                                       Expanded(
                                         child: Container(
-                                          child: Center(
-                                            child: Text(
-                                              ventilator
-                                                  .getMaxSettingValue(
-                                                      Ventilator.stringFiO2)
-                                                  .toInt()
-                                                  .toString(),
-                                              style: TextStyle(
-                                                  fontSize: 20.0,
-                                                  color: Colors.greenAccent),
+                                          margin: const EdgeInsets.all(2.0),
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: Colors.greenAccent,
                                             ),
                                           ),
-                                          margin: EdgeInsets.all(3.0),
-                                          decoration: BoxDecoration(
-                                              border: Border.all(
-                                                  color: Colors.greenAccent)),
+                                          child: Center(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                vent
+                                                    .getMaxSettingValue(
+                                                      Ventilator.stringFiO2,
+                                                    )
+                                                    .toInt()
+                                                    .toString(),
+                                                style: const TextStyle(
+                                                  fontSize: 16.0,
+                                                  color: Colors.greenAccent,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                       Expanded(
                                         child: Container(
-                                          child: Center(
-                                            child: Text(
-                                              ventilator
-                                                  .getMinSettingValue(
-                                                      Ventilator.stringFiO2)
-                                                  .toInt()
-                                                  .toString(),
-                                              style: TextStyle(
-                                                  fontSize: 20.0,
-                                                  color: Colors.greenAccent),
+                                          margin: const EdgeInsets.all(2.0),
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: Colors.greenAccent,
                                             ),
                                           ),
-                                          margin: EdgeInsets.all(3.0),
-                                          decoration: BoxDecoration(
-                                              border: Border.all(
-                                                  color: Colors.greenAccent)),
+                                          child: Center(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                vent
+                                                    .getMinSettingValue(
+                                                      Ventilator.stringFiO2,
+                                                    )
+                                                    .toInt()
+                                                    .toString(),
+                                                style: const TextStyle(
+                                                  fontSize: 16.0,
+                                                  color: Colors.greenAccent,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -3814,30 +3372,27 @@ class _MonitorPageState extends State<MonitorPage> {
             ),
             Expanded(
               flex: 1,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      ventType != Ventilator.modeCMV &&
-                              ventType != Ventilator.modePCMV
-                          ? ventilator.getActualIERatio()
-                          : ventilator.isReverseIE()
-                              ? 'I/E Ratio ' +
-                                  ventilator.getIERatioValue().toString() +
-                                  ' : 1'
-                              : 'I/E Ratio 1 : ' +
-                                  ventilator.getIERatioValue().toString(),
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                          fontSize: 65.0,
-                          fontWeight: FontWeight.bold,
-                          color: ventilator.getFlagCPAP()
-                              ? Colors.blueAccent
-                              : Colors.greenAccent),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    ventType != Ventilator.modeCMV &&
+                            ventType != Ventilator.modePCMV
+                        ? vent.getActualIERatio()
+                        : (vent.isReverseIE()
+                            ? 'I/E Ratio ${vent.getIERatioValue()} : 1'
+                            : 'I/E Ratio 1 : ${vent.getIERatioValue()}'),
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 48.0,
+                      fontWeight: FontWeight.bold,
+                      color: vent.getFlagCPAP()
+                          ? Colors.blueAccent
+                          : Colors.greenAccent,
                     ),
                   ),
-                ],
+                ),
               ),
             ),
             Expanded(
@@ -3848,31 +3403,28 @@ class _MonitorPageState extends State<MonitorPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.bottomLeft,
-                            child: Text(
-                              'Flow (lpm)',
-                              style:
-                                  TextStyle(fontSize: 20.0, color: Colors.cyan),
-                            ),
-                          ),
+                        const Text(
+                          'Flow (lpm)',
+                          style: TextStyle(fontSize: 18.0, color: Colors.cyan),
                         ),
                         Expanded(
-                          flex: 3,
                           child: Row(
                             children: <Widget>[
                               Expanded(
                                 flex: 2,
-                                child: Text(
-                                  ventilator
-                                      .getCurrentFlowValue()
-                                      .toStringAsFixed(1),
-                                  textAlign: TextAlign.right,
-                                  style: TextStyle(
-                                      fontSize: 80.0,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    vent
+                                        .getCurrentFlowValue()
+                                        .toStringAsFixed(1),
+                                    textAlign: TextAlign.right,
+                                    style: const TextStyle(
+                                      fontSize: 64.0,
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.cyan),
+                                      color: Colors.cyan,
+                                    ),
+                                  ),
                                 ),
                               ),
                               Expanded(
@@ -3880,40 +3432,42 @@ class _MonitorPageState extends State<MonitorPage> {
                                   children: <Widget>[
                                     Expanded(
                                       child: Container(
+                                        margin: const EdgeInsets.all(2.0),
+                                        decoration: BoxDecoration(
+                                          border: Border.all(color: Colors.cyan),
+                                        ),
                                         child: Center(
-                                          child: Text(
-                                            ventilator
-                                                .getMaxFlow()
-                                                .toInt()
-                                                .toString(),
-                                            style: TextStyle(
-                                                fontSize: 20.0,
-                                                color: Colors.cyan),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              vent.getMaxFlow().toInt().toString(),
+                                              style: const TextStyle(
+                                                fontSize: 16.0,
+                                                color: Colors.cyan,
+                                              ),
+                                            ),
                                           ),
                                         ),
-                                        margin: EdgeInsets.all(3.0),
-                                        decoration: BoxDecoration(
-                                            border:
-                                                Border.all(color: Colors.cyan)),
                                       ),
                                     ),
                                     Expanded(
                                       child: Container(
+                                        margin: const EdgeInsets.all(2.0),
+                                        decoration: BoxDecoration(
+                                          border: Border.all(color: Colors.cyan),
+                                        ),
                                         child: Center(
-                                          child: Text(
-                                            ventilator
-                                                .getMinFlow()
-                                                .toInt()
-                                                .toString(),
-                                            style: TextStyle(
-                                                fontSize: 20.0,
-                                                color: Colors.cyan),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              vent.getMinFlow().toInt().toString(),
+                                              style: const TextStyle(
+                                                fontSize: 16.0,
+                                                color: Colors.cyan,
+                                              ),
+                                            ),
                                           ),
                                         ),
-                                        margin: EdgeInsets.all(3.0),
-                                        decoration: BoxDecoration(
-                                            border:
-                                                Border.all(color: Colors.cyan)),
                                       ),
                                     ),
                                   ],
@@ -3929,28 +3483,33 @@ class _MonitorPageState extends State<MonitorPage> {
                     child: Padding(
                       padding: const EdgeInsets.all(2.0),
                       child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: <Widget>[
                           Expanded(
                             child: Row(
                               children: <Widget>[
-                                Expanded(
+                                const Expanded(
                                   flex: 2,
-                                  child: Align(
-                                    alignment: Alignment.bottomCenter,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
                                     child: Text(
                                       'HU (%)',
                                       style: TextStyle(
-                                          fontSize: 25.0, color: Colors.cyan),
+                                        fontSize: 22.0,
+                                        color: Colors.cyan,
+                                      ),
                                     ),
                                   ),
                                 ),
                                 Expanded(
-                                  child: Align(
-                                    alignment: Alignment.bottomCenter,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
                                     child: Text(
-                                      ventilator.getCurrentHuValue().toString(),
-                                      style: TextStyle(
-                                          fontSize: 25.0, color: Colors.cyan),
+                                      vent.getCurrentHuValue().toString(),
+                                      style: const TextStyle(
+                                        fontSize: 22.0,
+                                        color: Colors.cyan,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -3960,26 +3519,28 @@ class _MonitorPageState extends State<MonitorPage> {
                           Expanded(
                             child: Row(
                               children: <Widget>[
-                                Expanded(
+                                const Expanded(
                                   flex: 2,
-                                  child: Align(
-                                    alignment: Alignment.center,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
                                     child: Text(
                                       'T (C)',
                                       style: TextStyle(
-                                          fontSize: 25.0, color: Colors.cyan),
+                                        fontSize: 22.0,
+                                        color: Colors.cyan,
+                                      ),
                                     ),
                                   ),
                                 ),
                                 Expanded(
-                                  child: Align(
-                                    alignment: Alignment.center,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
                                     child: Text(
-                                      ventilator
-                                          .getTemperatureValue()
-                                          .toString(),
-                                      style: TextStyle(
-                                          fontSize: 25.0, color: Colors.cyan),
+                                      vent.getTemperatureValue().toString(),
+                                      style: const TextStyle(
+                                        fontSize: 22.0,
+                                        color: Colors.cyan,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -3999,87 +3560,29 @@ class _MonitorPageState extends State<MonitorPage> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    SystemChrome.setEnabledSystemUIOverlays([]);
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.landscapeLeft,
-    ]);
-
-    return WillPopScope(
-      onWillPop: () async {
-        bool _exit = await _showConfirmationDialog(
-            'Stop Monitoring?',
-            Text(
-              'Do You Want to Stop Monitoring Machine?',
-              style: TextStyle(fontSize: 20.0),
-            ));
-        if (_exit) {
-          ventilator.connectionStop();
-          SystemNavigator.pop();
-        }
-        return _exit;
-      },
-      child: Scaffold(
-        appBar: _generateHeader(),
-        body: Column(
-          children: <Widget>[
-            Expanded(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: ventilator.getCalibrationStatus() &&
-                        ventilator.getConnection()
-                    ? _generateStatusRow()
-                    : _generateEmptyBlock(),
-              ),
-            ),
-            Expanded(
-              flex: 5,
-              child: ventilator.getCalibrationStatus() &&
-                      ventilator.getConnection()
-                  ? _generateMonitorScreen()
-                  : _generateInitialScreen(),
-            ),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: ventilator.getCalibrationStatus() &&
-                        ventilator.getConnection()
-                    ? _generateSettingButtons()
-                    : _generateStatusText(),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _generateMonitorScreen() {
+  Widget _generateMonitorScreen(Ventilator vent) {
     return Row(
       children: _showInfo
-          ? _generateInformationBlock()
+          ? _generateInformationBlock(vent)
           : <Widget>[
               Expanded(
                 flex: 3,
                 child: Column(
-                  ///_generateInformationScreen
                   children: <Widget>[
                     Expanded(
                       flex: 5,
                       child: Row(
                         children: _showLog
-                            ? _generateLogInfo()
+                            ? _generateLogInfo(vent)
                             : <Widget>[
                                 Expanded(
                                   flex: 2,
                                   child: Column(
                                     children: _showSPO2Graph
-                                        ? _generateGraphSPO2()
+                                        ? _generateGraphSPO2(vent)
                                         : _showETCO2Graph
-                                            ? _generateGraphETCO2()
-                                            : _generateGraph(),
+                                            ? _generateGraphETCO2(vent)
+                                            : _generateGraph(vent),
                                   ),
                                 ),
                                 Expanded(
@@ -4088,8 +3591,8 @@ class _MonitorPageState extends State<MonitorPage> {
                                         CrossAxisAlignment.stretch,
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: _infGrph
-                                        ? _generateLung()
-                                        : _generateControlDB(),
+                                        ? _generateLung(vent)
+                                        : _generateControlDB(vent),
                                   ),
                                 ),
                               ],
@@ -4098,13 +3601,13 @@ class _MonitorPageState extends State<MonitorPage> {
                     Expanded(
                       flex: 1,
                       child: Row(
-                        children: _generateAlarmButton(),
+                        children: _generateAlarmButton(vent),
                       ),
                     ),
                   ],
                 ),
               ),
-              _generateInformationScreen(),
+              _generateInformationScreen(vent),
             ],
     );
   }
@@ -4112,80 +3615,79 @@ class _MonitorPageState extends State<MonitorPage> {
   Widget _ventilatorSeries() {
     return Expanded(
       child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Container(
-                  child:
-                      Hero(tag: 'logo', child: Image.asset('images/logo.png')),
-                  width: 500.0,
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Flexible(
+                child: Hero(
+                  tag: 'logo',
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420.0),
+                    child: Image.asset('images/logo.png', fit: BoxFit.contain),
+                  ),
                 ),
-                Text(
-                  "Ventilator",
+              ),
+              const SizedBox(height: 12.0),
+              const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Ventilator',
                   textAlign: TextAlign.right,
-                  style: TextStyle(fontSize: 40.0),
+                  style: TextStyle(fontSize: 32.0),
                 ),
-              ],
-            ),
-            Divider(
-              height: 50.0,
-            ),
-            Text(
-              "900 SE AHR Series",
-              textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 40.0),
-            )
-          ],
+              ),
+              const Divider(height: 30.0),
+              const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '900 SE AHR Series',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(fontSize: 32.0),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _generateInitialScreen() {
+  Widget _generateInitialScreen(Ventilator vent) {
     return Column(
-      children: [
-        Expanded(
-          child: Center(
+      children: <Widget>[
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8.0),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             child: Text(
               'INITIAL CALIBRATION',
-              style: TextStyle(
-                fontSize: 40.0,
-              ),
+              style: TextStyle(fontSize: 32.0, fontWeight: FontWeight.w500),
             ),
           ),
         ),
-        Divider(
-          height: 25.0,
-        ),
+        const Divider(height: 12.0),
         Expanded(
           flex: 5,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
+            children: <Widget>[
               Visibility(
                 visible: stringStatus == 'Flow',
                 child: Expanded(
                   child: Row(
-                    children: [
-                      Expanded(
+                    children: <Widget>[
+                      const Expanded(
                         child: ReusableCard(
                           colour: kSecondaryColor,
                           cardChild: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: <Widget>[
-                              Text(
-                                'Flow',
-                                style: TextStyle(fontSize: 30.0),
-                              ),
-                              Text(
-                                'lpm',
-                                style: TextStyle(fontSize: 20.0),
-                              ),
+                              Text('Flow', style: TextStyle(fontSize: 26.0)),
+                              Text('lpm', style: TextStyle(fontSize: 18.0)),
                             ],
                           ),
                         ),
@@ -4194,16 +3696,10 @@ class _MonitorPageState extends State<MonitorPage> {
                         flex: 5,
                         child: GraphWithPointer(
                           index: index,
-                          maxY: ventilator == null
-                              ? 100
-                              : ventilator.getMaxFlow(),
-                          minY: ventilator == null
-                              ? 0
-                              : ventilator.getMaxFlow() * -1,
+                          maxY: vent.getMaxFlow(),
+                          minY: vent.getMaxFlow() * -1,
                           totalSegmentY: kLineSegment,
-                          dataSet: ventilator == null
-                              ? List()
-                              : ventilator.getFlowDataSet(),
+                          dataSet: vent.getFlowDataSet(),
                           backgroundColor: kPrimaryColor,
                           lineColor: Colors.greenAccent,
                           segmentYColor: Colors.white,
@@ -4217,22 +3713,16 @@ class _MonitorPageState extends State<MonitorPage> {
                 visible: stringStatus == 'Pressure',
                 child: Expanded(
                   child: Row(
-                    children: [
-                      Expanded(
+                    children: <Widget>[
+                      const Expanded(
                         child: ReusableCard(
                           colour: kSecondaryColor,
                           cardChild: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: <Widget>[
-                              Text(
-                                'Paw',
-                                style: TextStyle(fontSize: 30.0),
-                              ),
-                              Text(
-                                'cmH2O',
-                                style: TextStyle(fontSize: 20.0),
-                              ),
+                              Text('Paw', style: TextStyle(fontSize: 26.0)),
+                              Text('cmH2O', style: TextStyle(fontSize: 18.0)),
                             ],
                           ),
                         ),
@@ -4241,13 +3731,10 @@ class _MonitorPageState extends State<MonitorPage> {
                         flex: 5,
                         child: GraphWithPointer(
                           index: index,
-                          maxY:
-                              ventilator == null ? 100 : ventilator.getMaxPaw(),
-                          minY: ventilator == null ? 0 : ventilator.getMinPaw(),
+                          maxY: vent.getMaxPaw(),
+                          minY: vent.getMinPaw(),
                           totalSegmentY: kLineSegment,
-                          dataSet: ventilator == null
-                              ? List()
-                              : ventilator.getPawDataSet(),
+                          dataSet: vent.getPawDataSet(),
                           backgroundColor: kPrimaryColor,
                           lineColor: Colors.orangeAccent,
                           segmentYColor: Colors.white,
@@ -4258,22 +3745,86 @@ class _MonitorPageState extends State<MonitorPage> {
                 ),
               ),
               Visibility(
-                  visible: stringStatus != 'Flow' && stringStatus != 'Pressure',
-                  child: _ventilatorSeries()),
+                visible: stringStatus != 'Flow' && stringStatus != 'Pressure',
+                child: _ventilatorSeries(),
+              ),
               Expanded(
                 child: Column(
-                  children: [
-                    _generateCalibrationScreen(),
+                  children: <Widget>[
+                    _generateCalibrationScreen(vent),
                   ],
                 ),
               ),
             ],
           ),
         ),
-        SizedBox(
-          height: 20.0,
-        ),
+        const SizedBox(height: 10.0),
       ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vent = _ventilator;
+    if (vent == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final bool calibratedAndConnected =
+        vent.getCalibrationStatus() && vent.getConnection();
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, dynamic result) async {
+        if (didPop) return;
+        final bool exit = await _showConfirmationDialog(
+          'Stop Monitoring?',
+          const Text(
+            'Do You Want to Stop Monitoring Machine?',
+            style: TextStyle(fontSize: 20.0),
+          ),
+        );
+        if (exit) {
+          await vent.connectionStop();
+          if (!context.mounted) return;
+          await Navigator.pushReplacementNamed(context, PatientDetailsPage.id);
+        }
+      },
+      child: Scaffold(
+        appBar: _generateHeader(vent),
+        body: SafeArea(
+          child: Column(
+            children: <Widget>[
+              if (calibratedAndConnected)
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _generateStatusRow(vent),
+                  ),
+                )
+              else
+                const SizedBox.shrink(),
+              Expanded(
+                flex: 5,
+                child: calibratedAndConnected
+                    ? _generateMonitorScreen(vent)
+                    : _generateInitialScreen(vent),
+              ),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: calibratedAndConnected
+                      ? _generateSettingButtons(vent)
+                      : _generateStatusText(vent),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -4281,22 +3832,24 @@ class _MonitorPageState extends State<MonitorPage> {
 class LogList extends StatefulWidget {
   final List<InfoLog> logList;
 
-  LogList(this.logList);
+  const LogList(this.logList, {super.key});
+
   @override
-  _LogListState createState() => _LogListState();
+  State<LogList> createState() => _LogListState();
 }
 
 class _LogListState extends State<LogList> {
   @override
   Widget build(BuildContext context) {
     return ListView.builder(
-        shrinkWrap: true,
-        itemCount: widget.logList.length,
-        itemBuilder: (BuildContext context, int index) {
-          return LogCard(
-            date: widget.logList[index].datelog,
-            log: widget.logList[index].remark,
-          );
-        });
+      shrinkWrap: true,
+      itemCount: widget.logList.length,
+      itemBuilder: (BuildContext context, int index) {
+        return LogCard(
+          date: widget.logList[index].datelog,
+          log: widget.logList[index].remark,
+        );
+      },
+    );
   }
 }

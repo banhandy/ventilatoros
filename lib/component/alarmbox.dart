@@ -4,18 +4,20 @@ class AlarmBox extends StatelessWidget {
   final String upperText;
   final String lowerText;
   final Color bgColor;
-  final Function onPress;
-  final Function doubleTap;
+  final VoidCallback? onPress;
+  final VoidCallback? doubleTap;
 
   final double _upperTextSize = 20.0;
   final double _lowerTextSize = 10.0;
 
-  AlarmBox(
-      {this.upperText,
-      this.lowerText,
-      this.bgColor,
-      this.onPress,
-      this.doubleTap});
+  const AlarmBox({
+    super.key,
+    required this.upperText,
+    required this.lowerText,
+    required this.bgColor,
+    this.onPress,
+    this.doubleTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -29,23 +31,21 @@ class AlarmBox extends StatelessWidget {
           child: InkWell(
             onDoubleTap: doubleTap,
             onTap: onPress,
-            child: Container(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: <Widget>[
-                  Text(
-                    upperText,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: _upperTextSize),
-                  ),
-                  Text(
-                    lowerText,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: _lowerTextSize),
-                  ),
-                ],
-              ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Text(
+                  upperText,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: _upperTextSize),
+                ),
+                Text(
+                  lowerText,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: _lowerTextSize),
+                ),
+              ],
             ),
           ),
         ),
