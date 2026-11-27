@@ -194,6 +194,8 @@ class _PatientDetailsPageState extends State<PatientDetailsPage> {
       ],
       bottom: TabBar(
         indicatorColor: kAccentColor,
+        labelColor: Colors.white,
+        unselectedLabelColor: Colors.white70,
         tabs: <Widget>[
           Tab(
             child: Row(
