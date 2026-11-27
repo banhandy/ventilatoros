@@ -26,6 +26,9 @@ class MyApp extends StatelessWidget {
           secondary: kAccentColor,
           surface: kSecondaryColor,
         ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(foregroundColor: Colors.white),
+        ),
       ),
       initialRoute: PatientDetailsPage.id,
       routes: <String, WidgetBuilder>{
