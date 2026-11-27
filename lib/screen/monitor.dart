@@ -1151,25 +1151,26 @@ class _MonitorPageState extends State<MonitorPage> {
               }
             }
           },
-          cardChild: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              const Text('Mode', style: TextStyle(fontSize: 16.0)),
-              Flexible(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6.0),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
+          cardChild: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    const Text('Mode', style: TextStyle(fontSize: 16.0)),
+                    Text(
                       vent.getMode(),
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 16.0),
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1190,38 +1191,47 @@ class _MonitorPageState extends State<MonitorPage> {
               }
             }
           },
-          cardChild: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              const Text('Option', style: TextStyle(fontSize: 16.0)),
-              FittedBox(
+          cardChild: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
+              child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  vent.getOption(),
-                  style: const TextStyle(fontSize: 16.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    const Text('Option', style: TextStyle(fontSize: 16.0)),
+                    Text(
+                      vent.getOption(),
+                      style: const TextStyle(fontSize: 16.0),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
       Expanded(
         child: ReusableCard(
           colour: vent.isInspHold() ? Colors.green : kSecondaryColor,
-          cardChild: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              FittedBox(
+          cardChild: const Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
+              child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text('INSP', style: TextStyle(fontSize: 16.0)),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Text('INSP', style: TextStyle(fontSize: 16.0)),
+                    Text('HOLD', style: TextStyle(fontSize: 16.0)),
+                  ],
+                ),
               ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('HOLD', style: TextStyle(fontSize: 16.0)),
-              ),
-            ],
+            ),
           ),
           onPress: () async {
             if (_start) {
@@ -1245,43 +1255,58 @@ class _MonitorPageState extends State<MonitorPage> {
           onPress: () {
             if (!vent.getConnection()) vent.reconnectToMachine();
           },
-          cardChild: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              const Text('Duration', style: TextStyle(fontSize: 16.0)),
-              FittedBox(
+          cardChild: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
+              child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  vent.getDuration(),
-                  style: const TextStyle(fontSize: 16.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    const Text('Duration', style: TextStyle(fontSize: 16.0)),
+                    Text(
+                      vent.getDuration(),
+                      style: const TextStyle(fontSize: 16.0),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
       Expanded(
         child: ReusableCard(
           colour: kSecondaryColor,
-          cardChild: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              const Text('Status', style: TextStyle(fontSize: 16.0)),
-              FaIcon(
-                vent.getBatteryStatus() == 5
-                    ? FontAwesomeIcons.plug
-                    : vent.getBatteryStatus() == 4
-                        ? FontAwesomeIcons.batteryFull
-                        : vent.getBatteryStatus() == 3
-                            ? FontAwesomeIcons.batteryThreeQuarters
-                            : vent.getBatteryStatus() == 2
-                                ? FontAwesomeIcons.batteryHalf
-                                : FontAwesomeIcons.batteryQuarter,
-                size: 24.0,
+          cardChild: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    const Text('Status', style: TextStyle(fontSize: 16.0)),
+                    FaIcon(
+                      vent.getBatteryStatus() == 5
+                          ? FontAwesomeIcons.plug
+                          : vent.getBatteryStatus() == 4
+                              ? FontAwesomeIcons.batteryFull
+                              : vent.getBatteryStatus() == 3
+                                  ? FontAwesomeIcons.batteryThreeQuarters
+                                  : vent.getBatteryStatus() == 2
+                                      ? FontAwesomeIcons.batteryHalf
+                                      : FontAwesomeIcons.batteryQuarter,
+                      size: 24.0,
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1586,20 +1611,27 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    const FaIcon(FontAwesomeIcons.magnifyingGlassPlus, size: 32.0),
-                    FittedBox(
+                cardChild: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(4.0),
+                    child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
-                        InfoPage.iLength * 2 == 600 || InfoPage.iLength == 600
-                            ? '1 Minute'
-                            : '${((InfoPage.iLength * 2) / 5).toStringAsFixed(0)} seconds',
-                        style: const TextStyle(fontSize: 18.0),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          const FaIcon(FontAwesomeIcons.magnifyingGlassPlus, size: 32.0),
+                          const SizedBox(height: 4.0),
+                          Text(
+                            InfoPage.iLength * 2 == 600 || InfoPage.iLength == 600
+                                ? '1 Minute'
+                                : '${((InfoPage.iLength * 2) / 5).toStringAsFixed(0)} seconds',
+                            style: const TextStyle(fontSize: 18.0),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
                 onPress: () {
                   setState(() {
@@ -1616,20 +1648,27 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    const FaIcon(FontAwesomeIcons.magnifyingGlassMinus, size: 32.0),
-                    FittedBox(
+                cardChild: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(4.0),
+                    child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
-                        InfoPage.iLength == 75 || InfoPage.iLength / 2 == 75
-                            ? '15 seconds'
-                            : '${(InfoPage.iLength / 2 / 5).toStringAsFixed(0)} seconds',
-                        style: const TextStyle(fontSize: 18.0),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          const FaIcon(FontAwesomeIcons.magnifyingGlassMinus, size: 32.0),
+                          const SizedBox(height: 4.0),
+                          Text(
+                            InfoPage.iLength == 75 || InfoPage.iLength / 2 == 75
+                                ? '15 seconds'
+                                : '${(InfoPage.iLength / 2 / 5).toStringAsFixed(0)} seconds',
+                            style: const TextStyle(fontSize: 18.0),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
                 onPress: () {
                   setState(() {
@@ -1653,12 +1692,22 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: const Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    FaIcon(FontAwesomeIcons.backwardFast, size: 32.0),
-                    Text('Previous', style: TextStyle(fontSize: 18.0)),
-                  ],
+                cardChild: const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(4.0),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          FaIcon(FontAwesomeIcons.backwardFast, size: 32.0),
+                          SizedBox(height: 4.0),
+                          Text('Previous', style: TextStyle(fontSize: 18.0)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 onPress: () {
                   setState(() {
@@ -1683,12 +1732,22 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: const Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    FaIcon(FontAwesomeIcons.forwardFast, size: 32.0),
-                    Text('Next', style: TextStyle(fontSize: 18.0)),
-                  ],
+                cardChild: const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(4.0),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          FaIcon(FontAwesomeIcons.forwardFast, size: 32.0),
+                          SizedBox(height: 4.0),
+                          Text('Next', style: TextStyle(fontSize: 18.0)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 onPress: () {
                   setState(() {
@@ -1719,34 +1778,48 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    const FaIcon(FontAwesomeIcons.clock, size: 30.0),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4.0),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          vent.getCreatedDS(dbIndex),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 14.0),
-                        ),
+                cardChild: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(4.0),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          const FaIcon(FontAwesomeIcons.clock, size: 30.0),
+                          const SizedBox(height: 4.0),
+                          Text(
+                            vent.getCreatedDS(dbIndex),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 14.0),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
             Expanded(
               child: ReusableCard(
                 colour: kAccentColor,
-                cardChild: const Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    FaIcon(FontAwesomeIcons.rotateLeft, size: 30.0),
-                    Text('Return', style: TextStyle(fontSize: 18.0)),
-                  ],
+                cardChild: const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(4.0),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          FaIcon(FontAwesomeIcons.rotateLeft, size: 30.0),
+                          SizedBox(height: 4.0),
+                          Text('Return', style: TextStyle(fontSize: 18.0)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 onPress: () {
                   setState(() {
@@ -1983,16 +2056,22 @@ class _MonitorPageState extends State<MonitorPage> {
                   });
                 },
                 colour: kSecondaryColor,
-                cardChild: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    FaIcon(FontAwesomeIcons.chartLine, size: 26.0),
-                    FittedBox(
+                cardChild: const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(4.0),
+                    child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text('Trend', style: TextStyle(fontSize: 18.0)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: <Widget>[
+                          FaIcon(FontAwesomeIcons.chartLine, size: 26.0),
+                          Text('Trend', style: TextStyle(fontSize: 18.0)),
+                        ],
+                      ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -2004,31 +2083,30 @@ class _MonitorPageState extends State<MonitorPage> {
                     _showInfo = true;
                   });
                 },
-                cardChild: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          'Cycle : ${vent.getCycleTime().toStringAsFixed(2)}',
-                          style: const TextStyle(fontSize: 16.0),
-                          textAlign: TextAlign.center,
-                        ),
+                cardChild: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(4.0),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: <Widget>[
+                          Text(
+                            'Cycle : ${vent.getCycleTime().toStringAsFixed(2)}',
+                            style: const TextStyle(fontSize: 16.0),
+                            textAlign: TextAlign.center,
+                          ),
+                          Text(
+                            'I : ${vent.getResInTime().toStringAsFixed(2)}\nE : ${vent.getResOutTime().toStringAsFixed(2)}',
+                            style: const TextStyle(fontSize: 15.0),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
                       ),
                     ),
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          'I : ${vent.getResInTime().toStringAsFixed(2)}\nE : ${vent.getResOutTime().toStringAsFixed(2)}',
-                          style: const TextStyle(fontSize: 15.0),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -2044,16 +2122,22 @@ class _MonitorPageState extends State<MonitorPage> {
                   });
                 },
                 colour: kSecondaryColor,
-                cardChild: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    FaIcon(FontAwesomeIcons.list, size: 26.0),
-                    FittedBox(
+                cardChild: const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(4.0),
+                    child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text('Log', style: TextStyle(fontSize: 18.0)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: <Widget>[
+                          FaIcon(FontAwesomeIcons.list, size: 26.0),
+                          Text('Log', style: TextStyle(fontSize: 18.0)),
+                        ],
+                      ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -2187,12 +2271,21 @@ class _MonitorPageState extends State<MonitorPage> {
                   Expanded(
                     child: ReusableCard(
                       colour: kAccentColor,
-                      cardChild: const Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          FaIcon(FontAwesomeIcons.rotateLeft, size: 32.0),
-                          Text('Return', style: TextStyle(fontSize: 18.0)),
-                        ],
+                      cardChild: const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(4.0),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: <Widget>[
+                                FaIcon(FontAwesomeIcons.rotateLeft, size: 32.0),
+                                Text('Return', style: TextStyle(fontSize: 18.0)),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                       onPress: () {
                         setState(() {
@@ -2271,12 +2364,21 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: const Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    FaIcon(FontAwesomeIcons.forwardFast, size: 32.0),
-                    Text('Next', style: TextStyle(fontSize: 18.0)),
-                  ],
+                cardChild: const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(4.0),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          FaIcon(FontAwesomeIcons.forwardFast, size: 32.0),
+                          Text('Next', style: TextStyle(fontSize: 18.0)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 onPress: () {
                   if (LogPage.iStart != 0) {
@@ -2290,12 +2392,21 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: const Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    FaIcon(FontAwesomeIcons.backwardFast, size: 32.0),
-                    Text('Previous', style: TextStyle(fontSize: 18.0)),
-                  ],
+                cardChild: const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(4.0),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          FaIcon(FontAwesomeIcons.backwardFast, size: 32.0),
+                          Text('Previous', style: TextStyle(fontSize: 18.0)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 onPress: () {
                   getLogCount();
@@ -2310,12 +2421,21 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kAccentColor,
-                cardChild: const Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    FaIcon(FontAwesomeIcons.rotateLeft, size: 32.0),
-                    Text('Return', style: TextStyle(fontSize: 18.0)),
-                  ],
+                cardChild: const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(4.0),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: <Widget>[
+                          FaIcon(FontAwesomeIcons.rotateLeft, size: 32.0),
+                          Text('Return', style: TextStyle(fontSize: 18.0)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 onPress: () {
                   setState(() {
@@ -2340,16 +2460,22 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    FittedBox(
+                cardChild: const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(4.0),
+                    child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text('ETCO2', style: TextStyle(fontSize: 26.0)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: <Widget>[
+                          Text('ETCO2', style: TextStyle(fontSize: 26.0)),
+                          Text('mmHg', style: TextStyle(fontSize: 18.0)),
+                        ],
+                      ),
                     ),
-                    Text('mmHg', style: TextStyle(fontSize: 18.0)),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -2382,16 +2508,22 @@ class _MonitorPageState extends State<MonitorPage> {
             Expanded(
               child: ReusableCard(
                 colour: kSecondaryColor,
-                cardChild: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    FittedBox(
+                cardChild: const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(4.0),
+                    child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text('SPO2', style: TextStyle(fontSize: 26.0)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: <Widget>[
+                          Text('SPO2', style: TextStyle(fontSize: 26.0)),
+                          Text('%', style: TextStyle(fontSize: 18.0)),
+                        ],
+                      ),
                     ),
-                    Text('%', style: TextStyle(fontSize: 18.0)),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -2433,13 +2565,22 @@ class _MonitorPageState extends State<MonitorPage> {
                 Expanded(
                   child: ReusableCard(
                     colour: kSecondaryColor,
-                    cardChild: const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: <Widget>[
-                        Text('Paw', style: TextStyle(fontSize: 26.0)),
-                        Text('cmH2O', style: TextStyle(fontSize: 18.0)),
-                      ],
+                    cardChild: const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(4.0),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: <Widget>[
+                              Text('Paw', style: TextStyle(fontSize: 26.0)),
+                              Text('cmH2O', style: TextStyle(fontSize: 18.0)),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -2507,13 +2648,22 @@ class _MonitorPageState extends State<MonitorPage> {
                 Expanded(
                   child: ReusableCard(
                     colour: kSecondaryColor,
-                    cardChild: const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: <Widget>[
-                        Text('VT', style: TextStyle(fontSize: 26.0)),
-                        Text('ml', style: TextStyle(fontSize: 18.0)),
-                      ],
+                    cardChild: const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(4.0),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: <Widget>[
+                              Text('VT', style: TextStyle(fontSize: 26.0)),
+                              Text('ml', style: TextStyle(fontSize: 18.0)),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -2581,13 +2731,22 @@ class _MonitorPageState extends State<MonitorPage> {
                 Expanded(
                   child: ReusableCard(
                     colour: kSecondaryColor,
-                    cardChild: const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: <Widget>[
-                        Text('Flow', style: TextStyle(fontSize: 26.0)),
-                        Text('lpm', style: TextStyle(fontSize: 18.0)),
-                      ],
+                    cardChild: const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(4.0),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: <Widget>[
+                              Text('Flow', style: TextStyle(fontSize: 26.0)),
+                              Text('lpm', style: TextStyle(fontSize: 18.0)),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -3106,11 +3265,14 @@ class _MonitorPageState extends State<MonitorPage> {
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
-                        const Text(
-                          'PPeak',
-                          style: TextStyle(
-                            fontSize: 18.0,
-                            color: Colors.yellowAccent,
+                        const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'PPeak',
+                            style: TextStyle(
+                              fontSize: 18.0,
+                              color: Colors.yellowAccent,
+                            ),
                           ),
                         ),
                         Expanded(
@@ -3135,11 +3297,14 @@ class _MonitorPageState extends State<MonitorPage> {
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
-                        const Text(
-                          'AUTO PEEP',
-                          style: TextStyle(
-                            fontSize: 18.0,
-                            color: Colors.yellowAccent,
+                        const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'AUTO PEEP',
+                            style: TextStyle(
+                              fontSize: 18.0,
+                              color: Colors.yellowAccent,
+                            ),
                           ),
                         ),
                         Expanded(
@@ -3173,11 +3338,14 @@ class _MonitorPageState extends State<MonitorPage> {
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          const Text(
-                            'RR (bpm)',
-                            style: TextStyle(
-                              fontSize: 18.0,
-                              color: Colors.greenAccent,
+                          const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'RR (bpm)',
+                              style: TextStyle(
+                                fontSize: 18.0,
+                                color: Colors.greenAccent,
+                              ),
                             ),
                           ),
                           Expanded(
@@ -3277,11 +3445,14 @@ class _MonitorPageState extends State<MonitorPage> {
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          const Text(
-                            'FiO2 (%)',
-                            style: TextStyle(
-                              fontSize: 18.0,
-                              color: Colors.greenAccent,
+                          const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'FiO2 (%)',
+                              style: TextStyle(
+                                fontSize: 18.0,
+                                color: Colors.greenAccent,
+                              ),
                             ),
                           ),
                           Expanded(
@@ -3405,9 +3576,12 @@ class _MonitorPageState extends State<MonitorPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        const Text(
-                          'Flow (lpm)',
-                          style: TextStyle(fontSize: 18.0, color: Colors.cyan),
+                        const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Flow (lpm)',
+                            style: TextStyle(fontSize: 18.0, color: Colors.cyan),
+                          ),
                         ),
                         Expanded(
                           child: Row(

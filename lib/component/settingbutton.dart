@@ -49,23 +49,27 @@ class SettingButton extends StatelessWidget {
         onLongPress: onLongPress,
         child: ReusableCard(
           colour: btnColor,
-          cardChild: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              FittedBox(
+          cardChild: Center(
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
+              child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 18.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 18.0),
+                    ),
+                    checkUnitFront(unitFront, isDecimal),
+                  ],
                 ),
               ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: checkUnitFront(unitFront, isDecimal),
-              ),
-            ],
+            ),
           ),
           onPress: onPress,
         ),

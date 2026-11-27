@@ -37,52 +37,57 @@ class InfoBox extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(5.0),
             onTap: onPress,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                FittedBox(
+            child: Center(
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+                child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    upperText,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: _upperTextSize),
-                  ),
-                ),
-                const SizedBox(height: 6.0),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.center,
-                    children: frontUnit
-                        ? <Widget>[
-                            Text(
-                              lowerText,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: _lowerTextSize),
-                            ),
-                            const SizedBox(width: 8.0),
-                            Text(
-                              formatted,
-                              style: const TextStyle(fontSize: 36.0),
-                            ),
-                          ]
-                        : <Widget>[
-                            Text(
-                              formatted,
-                              style: const TextStyle(fontSize: 36.0),
-                            ),
-                            const SizedBox(width: 8.0),
-                            Text(
-                              lowerText,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: _lowerTextSize),
-                            ),
-                          ],
+                    children: <Widget>[
+                      Text(
+                        upperText,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: _upperTextSize),
+                      ),
+                      const SizedBox(height: 4.0),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: frontUnit
+                            ? <Widget>[
+                                Text(
+                                  lowerText,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: _lowerTextSize),
+                                ),
+                                const SizedBox(width: 8.0),
+                                Text(
+                                  formatted,
+                                  style: const TextStyle(fontSize: 36.0),
+                                ),
+                              ]
+                            : <Widget>[
+                                Text(
+                                  formatted,
+                                  style: const TextStyle(fontSize: 36.0),
+                                ),
+                                const SizedBox(width: 8.0),
+                                Text(
+                                  lowerText,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: _lowerTextSize),
+                                ),
+                              ],
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),

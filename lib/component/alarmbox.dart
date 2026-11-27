@@ -31,21 +31,31 @@ class AlarmBox extends StatelessWidget {
           child: InkWell(
             onDoubleTap: doubleTap,
             onTap: onPress,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                Text(
-                  upperText,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: _upperTextSize),
+            child: Center(
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 2.0, vertical: 2.0),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        upperText,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: _upperTextSize),
+                      ),
+                      Text(
+                        lowerText,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: _lowerTextSize),
+                      ),
+                    ],
+                  ),
                 ),
-                Text(
-                  lowerText,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: _lowerTextSize),
-                ),
-              ],
+              ),
             ),
           ),
         ),

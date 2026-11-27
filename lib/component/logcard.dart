@@ -41,34 +41,61 @@ class LogCard extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
       child: Container(
         decoration: const BoxDecoration(color: kPrimaryColor),
-        child: ListTile(
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 10.0, vertical: 5.0),
-          leading: Container(
-            padding: const EdgeInsets.only(right: 10.0),
-            decoration: kBoxBorderOneSide,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  '${date.day} ${generateMonth(date.month)}',
-                  style: const TextStyle(fontSize: 18.0),
-                ),
-                Text(
-                  date.year.toString(),
-                  style: const TextStyle(fontSize: 18.0),
-                ),
-              ],
+        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            Container(
+              width: 84.0,
+              padding: const EdgeInsets.only(right: 10.0),
+              decoration: kBoxBorderOneSide,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${date.day} ${generateMonth(date.month)}',
+                      style: const TextStyle(
+                        fontSize: 16.0,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 2.0),
+                  Text(
+                    date.year.toString(),
+                    style: const TextStyle(
+                      fontSize: 15.0,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          title: Text(
-            log,
-            style: const TextStyle(fontSize: 18.0),
-          ),
-          subtitle: Text(
-            '$hh:$mm:$ss',
-            style: const TextStyle(fontSize: 16.0),
-          ),
+            const SizedBox(width: 12.0),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    log,
+                    style: const TextStyle(fontSize: 17.0),
+                  ),
+                  const SizedBox(height: 4.0),
+                  Text(
+                    '$hh:$mm:$ss',
+                    style: const TextStyle(
+                      fontSize: 14.0,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
