@@ -7,6 +7,7 @@ A Flutter 3 / Dart 3 medical ventilator monitoring, control, and clinical simula
 ## Table of Contents
 
 - [Overview](#overview)
+- [Demo Walkthrough & Screenshots](#demo-walkthrough--screenshots)
 - [Features](#features)
 - [Demo Mode & Provided Demo Data](#demo-mode--provided-demo-data)
 - [Ventilation Modes](#ventilation-modes)
@@ -16,6 +17,7 @@ A Flutter 3 / Dart 3 medical ventilator monitoring, control, and clinical simula
 - [Alarm System](#alarm-system)
 - [Database & Logging](#database--logging)
 - [Getting Started](#getting-started)
+- [Live Web Deployment (GitHub Pages & Vercel)](#live-web-deployment-github-pages--vercel)
 - [Dependencies](#dependencies)
 - [Configuration](#configuration)
 
@@ -24,6 +26,42 @@ A Flutter 3 / Dart 3 medical ventilator monitoring, control, and clinical simula
 ## Overview
 
 Zenmed+ is a clinical ventilator companion app built for **Android** tablets connected to the **Zenmed 900 SE AHR Series** ventilator unit via USB OTG serial, as well as **Web** and standalone **Demo Mode** evaluation. It handles real-time sensor data acquisition, waveform & loop rendering, alarm management, and patient session logging.
+
+---
+
+## Demo Walkthrough & Screenshots
+
+### Full Animated Walkthrough
+
+![Zenmed+ Ventilator Full Demo Walkthrough](docs/screenshots/demo-walkthrough.gif)
+
+### 1. Patient Setup, Mode Selection & Calibration
+
+| Patient Details & Launch Options | Ventilation Option & Mode Selection | Initial Pre-Use Calibration (Demo Auto-Pass) |
+|:---:|:---:|:---:|
+| ![Patient Details Setup](docs/screenshots/01-patient-setup.png) | ![Mode Selection Tab](docs/screenshots/02-mode-setup.png) | ![Initial Calibration](docs/screenshots/03-initial-calibration.png) |
+
+### 2. Live Ventilation Waveforms, XY Loops, Capnography & No-Graph Indicators
+
+| Live Paw / VT / Flow Waveforms | Volume vs Flow XY Loop | Dedicated ETCO₂ Capnography Graph | No-Graph Numeric Indicator Grid |
+|:---:|:---:|:---:|:---:|
+| ![Live Waveforms](docs/screenshots/04-monitor-live-waveforms.png) | ![XY Loop View](docs/screenshots/05-xy-loop-view.png) | ![ETCO2 Waveform](docs/screenshots/06-spo2-etco2-graph.png) | ![No-Graph Indicators](docs/screenshots/07-no-graph-indicators.png) |
+
+### 3. Historical Trend Graph & Machine Log Table
+
+| Pre-Seeded Historical Trend Viewer | Paginated Machine Log & Usage Time |
+|:---:|:---:|
+| ![Trend Graph](docs/screenshots/08-trend-graph.png) | ![Machine Log Table](docs/screenshots/09-machine-log-table.png) |
+
+### 4. Clinical Controls, Modals & Live Alarm Simulation
+
+| Change Ventilation Mode | Alarm Limit Range Picker | Patient Info & IBW Calculation |
+|:---:|:---:|:---:|
+| ![Change Ventilation Mode](docs/screenshots/10-change-ventilation-mode.png) | ![Alarm Limit Range Picker](docs/screenshots/11-alarm-limit-picker.png) | ![Patient Info Dialog](docs/screenshots/12-patient-info-dialog.png) |
+
+| Demo Simulator Scenario Selector | High Peak Pressure Live Alarm |
+|:---:|:---:|
+| ![Demo Simulator Controls](docs/screenshots/13-demo-simulator-controls.png) | ![High Peak Pressure Alarm](docs/screenshots/14-high-pressure-alarm.png) |
 
 ---
 
@@ -179,6 +217,27 @@ flutter test
 flutter run
 flutter build apk
 ```
+
+---
+
+## Live Web Deployment (GitHub Pages & Vercel)
+
+The interactive Flutter Web Demo runs completely client-side in Chrome, Edge, or Safari with zero backend required. Both **GitHub Pages** and **Vercel** deployment configurations are included in this repository:
+
+### Option 1 — GitHub Pages (Built into GitHub — Recommended)
+
+1. Push to `main`. The included workflow [`.github/workflows/deploy-web.yml`](.github/workflows/deploy-web.yml) automatically installs Flutter stable, runs tests, builds the release web bundle with `--base-href "/ventilatoros/"`, and uploads it to GitHub Pages.
+2. In your GitHub repository, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**.
+3. Once the workflow finishes, your live Demo is accessible at:
+   `https://banhandy.github.io/ventilatoros/`
+
+### Option 2 — Vercel
+
+1. Import `banhandy/ventilatoros` in the **Vercel Dashboard** and deploy. The repository includes [`vercel.json`](vercel.json) and [`scripts/vercel-build.sh`](scripts/vercel-build.sh), which automatically install the Flutter SDK during the Vercel build and publish `build/web` at the root URL (`/`).
+2. Alternatively, build locally with `flutter build web --release` and publish the compiled output directly via Vercel CLI:
+   ```bash
+   npx vercel --prod build/web
+   ```
 
 ---
 
