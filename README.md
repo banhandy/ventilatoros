@@ -49,7 +49,7 @@ Zenmed+ is a clinical ventilator companion app built for **Android** tablets con
 
 ### 3. Historical Trend Graph & Machine Log Table
 
-| Pre-Seeded Historical Trend Viewer | Paginated Machine Log & Usage Time |
+| Live-Recorded Historical Trend Viewer | Paginated Machine Log & Usage Time |
 |:---:|:---:|
 | ![Trend Graph](docs/screenshots/08-trend-graph.png) | ![Machine Log Table](docs/screenshots/09-machine-log-table.png) |
 
@@ -67,16 +67,16 @@ Zenmed+ is a clinical ventilator companion app built for **Android** tablets con
 
 ## Features
 
-- **Cross-platform support (Android & Web)** — Runs natively on Android tablets (USB OTG serial + SQLite) and in modern Web browsers (interactive clinical simulator + in-memory session storage).
-- **Interactive Demo Mode** — Built-in protocol-level ventilator simulator with pre-seeded historical Trend and Machine Log data plus live clinical alarm scenarios.
+- **Cross-platform support (Android & Web)** — Runs natively on Android tablets (USB OTG serial + SQLite) and in modern Web browsers (interactive clinical simulator + live session storage).
+- **Interactive Demo Mode** — Built-in protocol-level ventilator simulator with live-recorded Trend and Machine Log history plus switchable clinical alarm scenarios.
 - **Real-time waveform graphs** — Airway Pressure (`Paw`), Volume Tidal (`VT`), and `Flow` displayed as scrolling waveforms.
 - **Loop graphs** — Volume–Flow, Pressure–Flow, and Pressure–Volume XY loop visualization.
 - **Multi-mode ventilation** — Supports `V-CMV`, `SIMV`, `(S)V-CMV`, `PSV`, `P-CMV`, `P-SIMV`, `CPAP`, and `SPONTAN`.
 - **Patient IBW calculation** — Ideal Body Weight computed from height and gender for tidal volume recommendations.
 - **Alarm system** — Configurable high/low limits for FiO₂, MVe, Pressure, VT, Humidity, Temperature, plus O₂/Air/UV/AC/Battery flags.
 - **SPO₂ & ETCO₂ monitoring** — Optional waveform display for pulse oximetry and capnography.
-- **Trend viewer** — Historical waveform review with pan/zoom (`15s`–`1m`), backed by SQLite on Android or seeded in-memory history in Demo/Web.
-- **Machine log** — Timestamped audit trail of parameter changes, alarms, calibration steps, and events with pagination.
+- **Trend viewer** — Historical waveform review with pan/zoom (`15s`–`1m`), recorded live from incoming packets (SQLite on Android, session memory in Demo/Web).
+- **Machine log** — Timestamped audit trail recording patient setup, button/parameter/mode changes, alarms, and calibration steps from system start, with pagination.
 - **Pre-use calibration checklist** — Step-by-step sensor validation (plus 1-click auto-pass in Demo Mode).
 - **Inspiration Hold** — Manually hold inspiratory phase for clinical assessment.
 - **Wakelock & Audio** — Screen stays awake on Android (`wakelock_plus`) with cross-platform audio alerts (`audioplayers`).
@@ -90,9 +90,8 @@ Demo Mode is available on both **Android** and **Web** directly from the **Patie
 1. **Dynamic Clinical Simulator (`DemoVentilatorTransport`)**:
    - Speaks the exact Zenmed+ serial wire protocol (`t.`, `a.`, `v.`, `l.`, `w`/`x`/`y`/`z`/`m` incoming; `1.`–`5.`, `A.`, `V.`, `L.`, `W.`, `X.`–`M.`, parameter commands outgoing).
    - Generates responsive `Paw`, `VT`, `Flow`, XY loops, `SPO₂`, and `ETCO₂` waveforms that adapt to the selected mode (`V-CMV`, `P-CMV`, `SIMV`, `P-SIMV`, `PSV`, `CPAP`), patient option (`ADULT` / `PEDIATRIC`), and live parameter settings.
-2. **Pre-Seeded Demo Data (`DemoSeedData`)**:
-   - Pre-populates **360 historical Trend waveform samples** (~12 minutes of realistic respiratory cycles) so the **Trend** viewer works immediately.
-   - Pre-populates **16 timestamped Machine Log audit events** and **accumulated runtime (`1 d 15:40:50`)** without touching live Android patient SQLite records.
+2. **Live Session Logging & Trend Recording (`DbHelper`)**:
+   - Starts completely clean on every session with **no preloaded data**—every Trend point, Machine Log entry, and Usage Time counter is recorded live from the moment the monitor starts (patient setup, calibration actions, button presses, parameter/mode changes, alarms, and incoming sensor data), without touching live Android patient SQLite records.
 3. **Quick Auto-Pass Calibration & Live Alarm Scenarios**:
    - Use **Quick Auto-Pass All Checks (Demo)** on the Initial Calibration screen or test each check step-by-step.
    - Tap the **`DEMO MODE`** badge in the top bar at any time to switch between clinical scenarios:
@@ -135,8 +134,6 @@ lib/
 ├── ventilator.dart                    # Core clinical logic, cycle engine & protocol parser
 ├── constants.dart                     # App-wide constants & pagination state
 ├── dtmodel.dart                       # Data models (MinMaxData, GraphXYData)
-├── demo/
-│   └── demo_seed_data.dart            # Pre-seeded Trend samples, Machine Log & runtime
 ├── services/
 │   ├── ventilator_transport.dart      # Abstract transport interface
 │   ├── demo_ventilator_transport.dart # Dynamic clinical waveform & scenario simulator
@@ -184,7 +181,7 @@ Alarms are evaluated every ~1 second during active ventilation with configurable
 ## Database & Logging
 
 - **Android Live Mode**: SQLite via `sqflite` (`infograph`, `tbllog`, `tblDuration`), retaining up to **1,296,000** waveform samples.
-- **Web & Demo Mode**: Isolated in-memory store pre-seeded by `DemoSeedData`, preserving Trend navigation, paginated Machine Logs, and accumulated machine duration across platforms without requiring WASM SQLite workers or overwriting device records.
+- **Web & Demo Mode**: Isolated in-memory store starting empty and recording live session events from startup (entered patient details, button presses, mode/parameter edits, calibration steps, alarms, and received waveform samples) without requiring WASM SQLite workers or overwriting device records.
 
 ---
 

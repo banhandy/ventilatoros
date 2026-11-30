@@ -6,12 +6,12 @@ import 'package:flutterappventilator/component/database_backend.dart';
 import 'package:flutterappventilator/component/database_backend_interface.dart';
 import 'package:flutterappventilator/component/info.dart';
 import 'package:flutterappventilator/constants.dart';
-import 'package:flutterappventilator/demo/demo_seed_data.dart';
 
 /// Platform-aware persistence helper.
 ///
-/// Uses SQLite via [DatabaseBackend] on Android live sessions, and an in-memory
-/// store (pre-seeded from [DemoSeedData]) on Web and Demo Mode sessions.
+/// Uses SQLite via [DatabaseBackend] on Android live sessions, and an isolated
+/// in-memory store on Web and Demo Mode sessions that starts empty and records
+/// only live session events, user actions, and received waveform samples.
 class DbHelper {
   static final DbHelper _instance = DbHelper._createObject();
 
@@ -22,26 +22,25 @@ class DbHelper {
   final DatabaseBackend _sqliteBackend = createSqliteBackend();
 
   bool _useMemoryStore = kIsWeb;
-  bool _demoSeeded = false;
   final List<InfoGrafik> _memoryGraphs = <InfoGrafik>[];
   final List<InfoLog> _memoryLogs = <InfoLog>[];
   int? _memoryDurationSeconds;
 
   bool get isMemoryMode => kIsWeb || _useMemoryStore;
 
+  /// Clears all in-memory trend graphs, logs, and runtime duration.
+  void clearMemoryStore() {
+    _memoryGraphs.clear();
+    _memoryLogs.clear();
+    _memoryDurationSeconds = null;
+  }
+
   /// Configures whether [DbHelper] uses an isolated in-memory store (Demo/Web)
   /// or on-device SQLite (Android hardware mode).
-  void configureMode({required bool isDemo, bool forceReseed = false}) {
+  void configureMode({required bool isDemo, bool clearSession = false}) {
     _useMemoryStore = kIsWeb || isDemo;
-    if (isDemo && (!_demoSeeded || forceReseed)) {
-      _memoryGraphs
-        ..clear()
-        ..addAll(DemoSeedData.generateTrendSamples());
-      _memoryLogs
-        ..clear()
-        ..addAll(DemoSeedData.generateMachineLogs());
-      _memoryDurationSeconds = DemoSeedData.defaultMachineDurationSeconds;
-      _demoSeeded = true;
+    if (clearSession) {
+      clearMemoryStore();
     }
   }
 
@@ -80,7 +79,7 @@ class DbHelper {
 
   Future<List<Map<String, dynamic>>> selectLog() async {
     if (isMemoryMode) {
-      final sorted = List<InfoLog>.from(_memoryLogs)
+      final sorted = _memoryLogs.reversed.toList()
         ..sort((a, b) => b.datelog.compareTo(a.datelog));
       final start = LogPage.iStart.clamp(0, sorted.length);
       final end = (start + LogPage.iLength).clamp(0, sorted.length);
@@ -117,14 +116,14 @@ class DbHelper {
       final cutoff = InfoPage.startDate.isNotEmpty
           ? DateTime.tryParse(InfoPage.startDate)
           : null;
-      final filtered = _memoryGraphs.where((g) {
+      final filtered = _memoryGraphs.reversed.where((g) {
         if (cutoff == null) return true;
         return g.created_at.isBefore(cutoff) ||
             g.created_at.isAtSameMomentAs(cutoff);
       }).toList()
         ..sort((a, b) {
           final cmp = b.created_at.compareTo(a.created_at);
-          return cmp != 0 ? cmp : b.guid.compareTo(a.guid);
+          return cmp != 0 ? cmp : 0;
         });
       final start = InfoPage.iStartDB.clamp(0, filtered.length);
       final end = (start + 300).clamp(0, filtered.length);

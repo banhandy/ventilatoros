@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutterappventilator/component/database_helper.dart';
+import 'package:flutterappventilator/component/info.dart';
 import 'package:flutterappventilator/constants.dart';
 import 'package:flutterappventilator/services/demo_ventilator_transport.dart';
 import 'package:flutterappventilator/services/sound_service.dart';
@@ -11,6 +12,7 @@ void main() {
     late DemoVentilatorTransport transport;
 
     setUp(() async {
+      DbHelper().clearMemoryStore();
       transport = DemoVentilatorTransport(calibrationDelay: Duration.zero);
       vent = Ventilator(
         ventType: Ventilator.modeCMV,
@@ -88,21 +90,38 @@ void main() {
       expect(vent.getBatteryStatus(), equals(1));
     });
 
-    test('DbHelper pre-seeds Demo trend graphs, logs, and machine duration', () async {
+    test('DbHelper starts empty and records live received waveforms, logs, and duration', () async {
       final db = DbHelper();
-      db.configureMode(isDemo: true, forceReseed: true);
+      db.configureMode(isDemo: true, clearSession: true);
 
       InfoPage.startDate = DateTime.now().add(const Duration(seconds: 5)).toIso8601String();
       InfoPage.iStartDB = 0;
+      expect(await db.getCount(), equals(0));
+      expect(await db.selectLogCount(), equals(0));
+      expect(await db.getDuration(), isNull);
+      expect(await db.getDBGraph(), isEmpty);
+      expect(await db.getViewLog(), isEmpty);
+
+      vent.autoPassDemoCalibration();
+      vent.continueVenting();
+      for (int i = 0; i < 6; i++) {
+        vent.startVenting(vent.getIndex());
+        await Future<void>.delayed(Duration.zero);
+      }
+      await db.insertLogData(LogData(log: 'Ventilation :  Start'));
+      vent.pauseVenting();
+      await Future<void>.delayed(Duration.zero);
+
+      InfoPage.startDate = DateTime.now().add(const Duration(seconds: 5)).toIso8601String();
       final trends = await db.getDBGraph();
-      expect(trends.length, greaterThan(100));
+      expect(trends, isNotEmpty);
 
       LogPage.iStart = 0;
       LogPage.iLength = 50;
       final logs = await db.getViewLog();
-      expect(logs, isNotEmpty);
-      expect(await db.selectLogCount(), greaterThanOrEqualTo(15));
-      expect(await db.getDuration(), greaterThan(0));
+      expect(logs.length, equals(1));
+      expect(logs.first.remark, equals('Ventilation :  Start'));
+      expect(await db.getDuration(), greaterThanOrEqualTo(0));
     });
   });
 }

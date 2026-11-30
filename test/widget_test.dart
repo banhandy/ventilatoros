@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutterappventilator/component/database_helper.dart';
 import 'package:flutterappventilator/main.dart';
 
 void main() {
   setUp(() {
+    DbHelper().clearMemoryStore();
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
@@ -78,10 +80,19 @@ void main() {
     await tester.tap(find.text('Return'));
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Open Machine Log viewer (renders LogCard entries) and return
+    // Open Machine Log viewer (renders only live session LogCard entries) and return
     await tester.tap(find.text('Log'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Machine Log'), findsOneWidget);
+    expect(find.textContaining('Demo Scenario : High Peak Pressure'), findsOneWidget);
+    expect(find.textContaining('Transient suctioning spike'), findsNothing);
+    // Scroll down to verify the initial patient setup entry recorded at session start
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      find.textContaining('Ventilator Setup For New Patient : Demo Patient'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Return'));
     await tester.pump(const Duration(milliseconds: 200));
 

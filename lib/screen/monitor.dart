@@ -127,7 +127,7 @@ class _MonitorPageState extends State<MonitorPage> {
       await dbHelper.insertLogData(
         LogData(
           log:
-              'Ventilator Setup For New Patient : $patientName, Age : $patientAge, Height : $patientHeight${vent.isDemoMode ? ' [DEMO]' : ''}',
+              'Ventilator Setup For New Patient : $patientName, Age : $patientAge, Height : $patientHeight cm, Gender : $patientGender, Option : $patientType, Mode : $ventType${vent.isDemoMode ? ' [DEMO]' : ''}',
         ),
       );
       getLogCount();
@@ -278,6 +278,13 @@ class _MonitorPageState extends State<MonitorPage> {
                   status += '.';
                 }
                 break;
+            }
+            if (!flagStatus && status == 'Success') {
+              unawaited(
+                dbHelper.insertLogData(
+                  LogData(log: 'Pre Use Check Passed :  $stringStatus'),
+                ),
+              );
             }
           }
         }
@@ -552,6 +559,14 @@ class _MonitorPageState extends State<MonitorPage> {
           ? GestureDetector(
               onDoubleTap: () {
                 soundAlarm = !soundAlarm;
+                unawaited(
+                  dbHelper.insertLogData(
+                    LogData(
+                      log:
+                          'Alarm Audio :  ${soundAlarm ? 'Unmuted' : 'Muted'}',
+                    ),
+                  ),
+                );
               },
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -934,7 +949,16 @@ class _MonitorPageState extends State<MonitorPage> {
                 style: const TextStyle(fontSize: 20.0),
               ),
             );
-            if (switchConfirmed) vent.switchTrigger();
+            if (switchConfirmed) {
+              vent.switchTrigger();
+              unawaited(
+                dbHelper.insertLogData(
+                  LogData(
+                    log: 'Switch Trigger :  ${vent.getSelectedTrigger()}',
+                  ),
+                ),
+              );
+            }
           },
           btnColor: kSecondaryColor,
           title: vent.getSelectedTrigger(),
@@ -1018,7 +1042,17 @@ class _MonitorPageState extends State<MonitorPage> {
                 style: TextStyle(fontSize: 20.0),
               ),
             );
-            if (reverseIE) vent.setReverseIE();
+            if (reverseIE) {
+              vent.setReverseIE();
+              unawaited(
+                dbHelper.insertLogData(
+                  LogData(
+                    log:
+                        'Reverse I/E Ratio :  ${vent.isReverseIE() ? 'Enabled' : 'Disabled'}',
+                  ),
+                ),
+              );
+            }
           },
           btnColor: kSecondaryColor,
           title: Ventilator.stringIERatio,
@@ -1245,7 +1279,17 @@ class _MonitorPageState extends State<MonitorPage> {
                   style: const TextStyle(fontSize: 20.0),
                 ),
               );
-              if (inshold) vent.switchInspHold();
+              if (inshold) {
+                vent.switchInspHold();
+                unawaited(
+                  dbHelper.insertLogData(
+                    LogData(
+                      log:
+                          'Inspiration Hold :  ${vent.isInspHold() ? 'Start' : 'Stop'}',
+                    ),
+                  ),
+                );
+              }
             }
           },
         ),
@@ -1371,6 +1415,9 @@ class _MonitorPageState extends State<MonitorPage> {
                 ),
               );
               if (exit) {
+                await dbHelper.insertLogData(
+                  LogData(log: 'Monitoring :  Stopped'),
+                );
                 await vent.connectionStop();
                 if (!mounted) return;
                 await Navigator.pushReplacementNamed(
@@ -3101,6 +3148,11 @@ class _MonitorPageState extends State<MonitorPage> {
                         onPressed: () {
                           patientType = currentSelection;
                           vent.setPatientType(patientType);
+                          unawaited(
+                            dbHelper.insertLogData(
+                              LogData(log: 'Set :  Option to $patientType'),
+                            ),
+                          );
                           Navigator.pop(context, true);
                         },
                         child: const Text('YES', style: TextStyle(fontSize: 20.0)),
@@ -3221,6 +3273,11 @@ class _MonitorPageState extends State<MonitorPage> {
                         onPressed: () {
                           ventType = currentSelection;
                           vent.setVentMode(ventType);
+                          unawaited(
+                            dbHelper.insertLogData(
+                              LogData(log: 'Set :  Mode to $ventType'),
+                            ),
+                          );
                           Navigator.pop(context, true);
                         },
                         child: const Text('YES', style: TextStyle(fontSize: 20.0)),
@@ -3964,6 +4021,9 @@ class _MonitorPageState extends State<MonitorPage> {
           ),
         );
         if (exit) {
+          await dbHelper.insertLogData(
+            LogData(log: 'Monitoring :  Stopped'),
+          );
           await vent.connectionStop();
           if (!context.mounted) return;
           await Navigator.pushReplacementNamed(context, PatientDetailsPage.id);
