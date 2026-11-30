@@ -1,6 +1,6 @@
 # Zenmed+ Ventilator
 
-A Flutter 3 / Dart 3 medical ventilator monitoring, control, and clinical simulation application for **Android tablets** and **Web browsers**. Zenmed+ provides real-time respiratory waveform visualization, patient parameter management, multi-mode ventilation control via USB serial on Android, and an interactive **Demo Mode** with provided clinical demo data.
+A Flutter 3 / Dart 3 medical ventilator monitoring, control, and clinical simulation application for **Android tablets** and **Web browsers**. Zenmed+ provides real-time respiratory waveform visualization, patient parameter management, multi-mode ventilation control via USB serial on Android, and an interactive **Demo Mode** clinical simulator.
 
 ---
 
@@ -9,7 +9,7 @@ A Flutter 3 / Dart 3 medical ventilator monitoring, control, and clinical simula
 - [Overview](#overview)
 - [Demo Walkthrough & Screenshots](#demo-walkthrough--screenshots)
 - [Features](#features)
-- [Demo Mode & Provided Demo Data](#demo-mode--provided-demo-data)
+- [Demo Mode & Live Simulation](#demo-mode--live-simulation)
 - [Ventilation Modes](#ventilation-modes)
 - [Screens](#screens)
 - [Architecture](#architecture)
@@ -26,6 +26,8 @@ A Flutter 3 / Dart 3 medical ventilator monitoring, control, and clinical simula
 ## Overview
 
 Zenmed+ is a clinical ventilator companion app built for **Android** tablets connected to the **Zenmed 900 SE AHR Series** ventilator unit via USB OTG serial, as well as **Web** and standalone **Demo Mode** evaluation. It handles real-time sensor data acquisition, waveform & loop rendering, alarm management, and patient session logging.
+
+> **Project History:** Originally started in **2022** and developed using an early pre-null-safety version of Flutter (Dart 2.x), this codebase has now been migrated and updated to the **latest Flutter 3 / Dart 3** (verified with Flutter 3.50.1 / Dart 3.14.0) with null safety, Material 3 UI updates, cross-platform Android & Web targets, and an interactive Demo Mode simulator.
 
 ---
 
@@ -83,7 +85,7 @@ Zenmed+ is a clinical ventilator companion app built for **Android** tablets con
 
 ---
 
-## Demo Mode & Provided Demo Data
+## Demo Mode & Live Simulation
 
 Demo Mode is available on both **Android** and **Web** directly from the **Patient Details** launch screen via **Launch Demo Mode**:
 
@@ -180,8 +182,10 @@ Alarms are evaluated every ~1 second during active ventilation with configurable
 
 ## Database & Logging
 
-- **Android Live Mode**: SQLite via `sqflite` (`infograph`, `tbllog`, `tblDuration`), retaining up to **1,296,000** waveform samples.
-- **Web & Demo Mode**: Isolated in-memory store starting empty and recording live session events from startup (entered patient details, button presses, mode/parameter edits, calibration steps, alarms, and received waveform samples) without requiring WASM SQLite workers or overwriting device records.
+- **Live Session Recording (No Preloaded Data)**: Starting cleanly from system startup, the database and session store record only live activity as it happens—entered patient details (`Patient Details` & initial mode/option setup), calibration actions & pass results, ventilation start/pause, button presses (`Mode`, `Option`, `INSP HOLD`, `Switch Trigger`, `Reverse I/E`, alarm audio mute/unmute, `Stop Monitoring`), parameter & alarm-limit edits, active alarms, accumulated usage time, and received incoming sensor waveform packets (`Paw`, `VT`, `Flow`).
+- **Android Live Mode**: Persisted on-device in SQLite via `sqflite` (`infograph`, `tbllog`, `tblDuration`), retaining up to **1,296,000** waveform samples.
+- **Web & Demo Mode**: Isolated in-memory store starting empty on each fresh session without requiring WASM SQLite workers or touching device SQLite records.
+- **Data Notice**: All logs, trend curves, and runtime counters shown in screenshots, walkthrough captures, or simulator sessions are **testing/simulated data** generated for demonstration and verification—**not original clinical or real patient data**.
 
 ---
 
